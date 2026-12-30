@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'config.dart';
 import 'item.dart';
 import 'render.dart';
+import 'services.dart' show agentName;
 import 'text.dart';
 
 /// Whether the terminal shows pictures between the text.
@@ -35,13 +36,23 @@ const _iconFiles = {
 
 /// The commands that load each icon that is there. The first folder in the
 /// settings that has a file wins.
+///
+/// The `agent.png` of the user can be the logo of Claude. Codex has its own
+/// `codex.png`, or the icon that comes with the plugin.
 Map<Kind, String> loadIcons(Config config) {
   if (!showsImages) return const {};
   final icons = <Kind, String>{};
   for (final MapEntry(key: kind, value: name) in _iconFiles.entries) {
-    for (final folder in config.icons.split(':')) {
-      final file = File('$folder/$name');
-      if (folder.isEmpty || !file.existsSync()) continue;
+    final folders = config.icons.split(':');
+    for (final path in [
+      if (kind == Kind.agent && agentName == 'Codex') ...[
+        for (final folder in folders) '$folder/codex.png',
+        '${folders.last}/$name',
+      ] else
+        for (final folder in folders) '$folder/$name'
+    ]) {
+      final file = File(path);
+      if (path.startsWith('/') && path.lastIndexOf('/') == 0 || !file.existsSync()) continue;
       icons[kind] = load(iconIds[kind]!, file.readAsBytesSync(), 4, 2);
       break;
     }

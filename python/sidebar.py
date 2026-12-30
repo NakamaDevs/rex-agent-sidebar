@@ -14,6 +14,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
+import codex
 import config
 import explain
 import highlight as hl
@@ -257,8 +258,13 @@ def load_icon(image_id, name):
     has no image support or the file is missing."""
     if not sys.stdout.isatty() or os.environ.get("TERM_PROGRAM") not in ("rex", "ghostty"):
         return ""
-    # The first folder in the settings that has the file wins.
-    path = next((p for p in (os.path.join(f, name) for f in config.ICONS) if os.path.exists(p)), None)
+    # The first folder in the settings that has the file wins. The agent.png
+    # of the user can be the logo of Claude. Codex has its own codex.png, or
+    # the icon that comes with the plugin.
+    paths = [os.path.join(f, name) for f in config.ICONS]
+    if name == "agent.png" and config.agent == "Codex":
+        paths = [os.path.join(f, "codex.png") for f in config.ICONS] + paths[-1:]
+    path = next((p for p in paths if os.path.exists(p)), None)
     if not path:
         return ""
     with open(path, "rb") as f:
@@ -336,7 +342,7 @@ def render(kind, text, columns, icons=()):
         return YELLOW + "● " + text + RESET + "\n\n"
     if kind == "approval":  # what Claude is asking to run, in plain words
         head, _, rest = text.partition("\n")
-        lines = wrap(inline(say("Claude asks to: ") + head, BOLD + YELLOW), "", "", columns - 2)
+        lines = wrap(inline(say("Claude asks to: ").replace("Claude", config.agent, 1) + head, BOLD + YELLOW), "", "", columns - 2)
         if rest.strip():
             lines += [""] + [line[2:] if line.startswith("  ") else line
                              for line in markdown(rest.strip(), columns)]
@@ -471,6 +477,9 @@ class Reader:
         self.only_tools = tools  # the sidebar that has no messages
         self.with_tools = False  # whether tool calls show between messages
         self.path = self.file = None
+        self.codex = None  # reads the records when the agent is Codex
+        # Of a request of Codex: how many answers the screen had before it.
+        self.before = {}
         # (number, item) in the order of the transcript. Two lists, so that
         # many tool calls do not push the messages out.
         self.tail, self.talk, self.work, self.number = b"", [], [], 0
@@ -511,6 +520,10 @@ class Reader:
             return None
 
     def find_transcript(self):
+        status = next((r for r in self.call("program_status") or [] if r.get("app") == "codex"), None)
+        if status:
+            pid = (status.get("owner") or {}).get("pid")
+            return codex.transcript(pid) if isinstance(pid, int) else None
         for rec in self.call("program_resume_records") or []:
             cmd = rec.get("command") or []
             if rec.get("program") == "claude" and "--resume" in cmd[:-1]:
@@ -529,12 +542,19 @@ class Reader:
             return False
         if self.file:
             self.file.close()
-        self.path, self.file = path, open(path, "rb")
+        self.path = path
+        self.open(path)
+        self.drop_explanation()
+        return True
+
+    def open(self, path):
+        self.file = open(path, "rb")
+        self.codex = codex.Codex() if codex.meta(path) else None
+        config.agent = "Codex" if self.codex else "Claude"
+        self.before = {}
         self.tail, self.talk, self.work, self.count = b"", [], [], 0
         self.pending, self.requests, self.left = {}, {}, {}
         self.texts, self.seen = {}, None
-        self.drop_explanation()
-        return True
 
     def read_new(self):
         """Read what Claude added. True if the view has something new."""
@@ -546,18 +566,22 @@ class Reader:
         for line in lines:
             try:
                 record = json.loads(line)
-                self.track(record)
-                for kind, text in messages(record):
-                    if kind == "claude":
-                        self.count += 1
-                        if self.count % 2 == 0:
-                            kind = "claude striped"
-                    self.add(self.talk, (kind, text))
-                    talk = True
-                for item in tool_records(record, self.names):
-                    self.add(self.work, item)
-                    work = True
-                talk |= self.settle(record)
+                for record in self.codex.convert(record) if self.codex else [record]:
+                    if record.get("type") == "denied":
+                        talk |= self.refuse(record.get("timestamp"))
+                        continue
+                    self.track(record)
+                    for kind, text in messages(record):
+                        if kind == "claude":
+                            self.count += 1
+                            if self.count % 2 == 0:
+                                kind = "claude striped"
+                        self.add(self.talk, (kind, text))
+                        talk = True
+                    for item in tool_records(record, self.names):
+                        self.add(self.work, item)
+                        work = True
+                    talk |= self.settle(record)
             except (ValueError, AttributeError):
                 continue
         return work if self.only_tools else talk or (work and self.with_tools)
@@ -580,6 +604,8 @@ class Reader:
             if key in self.texts and explain.about(call, self.texts[key]):
                 del self.texts[key]
                 self.requests[call[0]] = self.requests.pop(key)
+                if key in self.before:
+                    self.before[call[0]] = self.before.pop(key)
                 if key in self.left:
                     self.left[call[0]] = self.left.pop(key)
                 if self.asked and self.asked[0] == key:
@@ -587,6 +613,24 @@ class Reader:
                     if self.seen:
                         self.seen = self.seen[0], (*call[:3], "")
                 return
+
+    def refuse(self, when):
+        """Note that the user stopped Codex, which denies what it still asks
+        for."""
+        waiting = [r for r in self.requests.values() if not r["answer"]]
+        for request in waiting:
+            request.update(answer=DENIED, when=when)
+        return bool(waiting)
+
+    def read_answers(self, screen):
+        """Note the answers that the screen of Codex shows."""
+        answers = explain.codex_answers(screen)
+        for key, request in self.requests.items():
+            at = self.before.get(key, len(answers))
+            if not request["answer"] and at < len(answers):
+                request.update(answer=APPROVED if answers[at] else DENIED,
+                               when=datetime.now(timezone.utc).isoformat())
+                self.fresh = True
 
     def settle(self, record):
         """Note what the user answered, now that the output of a call is
@@ -629,6 +673,8 @@ class Reader:
         return bool(done)
 
     def leave(self, key):
+        if self.codex:
+            return  # its screen or its transcript says it
         if key in self.requests and not self.requests[key]["answer"]:
             self.left.setdefault(key, time.time())
 
@@ -649,6 +695,19 @@ class Reader:
     def requested(self, asks):
         """The call that the first request is about. The same request gives
         the same call for as long as it waits."""
+        if self.codex:
+            at = str(asks[0].get("updated_at"))
+            if self.seen and self.seen[0] == at:
+                return self.seen[1]
+            screen = self.screen()
+            call = explain.codex_request(screen, self.codex.running, at + " ")
+            if not call:
+                return None  # the prompt can still come
+            if self.seen and call[3] == self.seen[1][3]:
+                call = self.seen[1]
+            self.before.setdefault(call[0], len(explain.codex_answers(screen)))
+            self.seen = at, call
+            return call
         calls = list(self.pending.values())
         for ask in asks:
             request, at = ask.get("msg") or "", ask.get("updated_at") or ""
@@ -671,6 +730,8 @@ class Reader:
         self.failures = self.failures + 1 if records is None else 0
         if records is None:
             return
+        if self.codex and any(not r["answer"] for r in self.requests.values()):
+            self.read_answers(self.screen())
         waiting = [r for r in records if r.get("state") == "blocked"]
         if not waiting:
             self.seen = None
@@ -743,7 +804,7 @@ class Reader:
         elif kind == "claude striped":
             parts = [("claude", data)]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"parts": parts, "images": images}, f)
+            json.dump({"parts": parts, "images": images, "agent": config.agent}, f)
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_sidebar.py")
         try:
             done = subprocess.run(["rex", "do", "-e", POP_UP, "--args", json.dumps(
@@ -758,7 +819,7 @@ def show(path, view):
     """Print what a sidebar shows for a transcript, for tests."""
     reader = Reader("", tools=view == "tools")
     reader.with_tools = view == "all"
-    reader.file = open(path, "rb")
+    reader.open(path)
     reader.read_new()
     sys.stdout.write("".join(render(k, t, 80) for k, t in reader.shown))
 
@@ -769,15 +830,18 @@ def run(block, tools):
     def columns():
         return max(20, min(shutil.get_terminal_size().columns - 1, 120))
 
-    icons = {kind: load_icon(*ICONS[kind]) for kind in ICONS}
-    icons = {kind: load for kind, load in icons.items() if load}
+    def load_icons():
+        loads = {kind: load_icon(*ICONS[kind]) for kind in ICONS}
+        return {kind: load for kind, load in loads.items() if load}
+
+    icons = load_icons()
     cache = {}  # id of an item -> its rows
 
     def refresh(fresh=False):
         """Lay out what is new, or everything after a change of size."""
-        nonlocal cache
+        nonlocal cache, icons
         if fresh:
-            cache = {}
+            cache, icons = {}, load_icons()
             pager.write("".join(icons.values()))
         wide = shutil.get_terminal_size().columns
         items = reader.shown or [("note", say("Nothing to show for this pane yet."))]
@@ -801,7 +865,7 @@ def run(block, tools):
 
     def bar():
         """The bottom row: what Claude waits for, and the buttons."""
-        note = say(reader.note)
+        note = say(reader.note).replace("Claude", config.agent, 1)
         if translation.on and not note:
             note = translation.problem
         if translation.busy and not note:

@@ -10,6 +10,9 @@ import 'config.dart';
 /// The claude program. The sidebar changes it to the one that runs in the pane.
 String claudeProgram = 'claude';
 
+/// The name of the agent in the pane: Claude or Codex.
+String agentName = 'Claude';
+
 /// Calls a method of a Rex block. Gives the records, or null on failure.
 Future<List<dynamic>?> blockRecords(String block, String method) async {
   try {

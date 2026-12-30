@@ -134,11 +134,52 @@ PendingCall? choose(List<PendingCall> pending, String request,
       request: '$request\n${prompt.$2}');
 }
 
+/// The permission prompt of Codex at the end of a screen, or null. [running]
+/// is the code that asks for it.
+PendingCall? codexRequest(String screen, String running, {String id = ''}) {
+  final lines = screen.trimRight().split('\n').map((l) => l.trimRight()).toList();
+  final start = lines.lastIndexWhere(
+      RegExp(r'^\s*(?:Would you like|Do you want|Allow )').hasMatch);
+  if (start < 0) return null;
+  final end = lines.indexWhere(RegExp(r'^\s*[›❯]?\s*1\. ').hasMatch, start);
+  if (end < 0 || lines.length - end > 40) return null;
+  final box = lines.sublist(start, end), text = box.join('\n').trim();
+  id = '$requestId$id$text';
+  final at = box.indexWhere(RegExp(r'^\s*\$ ').hasMatch);
+  if (at >= 0) {
+    final command = [
+      box[at].trimLeft().substring(2),
+      for (final line in box.skip(at + 1)) line.replaceFirst(RegExp('^ {1,4}'), '')
+    ].join('\n').trim();
+    final reason = RegExp(r'^\s*Reason: (.*?)(?=\n\s*\n|\n\s*\$ |$)', dotAll: true, multiLine: false)
+        .firstMatch(box.sublist(0, at).skipWhile((l) => !l.contains('Reason: ')).join('\n'));
+    return PendingCall(id, 'Bash', {
+      'command': command,
+      if (reason != null) 'reason': oneLine(reason[1]!),
+    }, request: text);
+  }
+  final file = RegExp(r'^\s*Destination: (.+)$', multiLine: true).firstMatch(text)?[1];
+  final question = oneLine(text.split('\n').takeWhile((l) => l.trim().isNotEmpty).join(' '))
+      .split('?').first
+      .replaceFirst(RegExp(r'^(?:Would you like|Do you want) to '), '');
+  return PendingCall(
+      id,
+      file == null ? question : 'Edit `${file.trim().split('/').last}`',
+      {'prompt': running.isEmpty ? text : '$text\n\nThe code that asks for it:\n$running'},
+      request: text);
+}
+
+/// The answers to its requests that Codex shows, in order: true for approved.
+List<bool> codexAnswers(String screen) => [
+      for (final m in RegExp(r'^\s*([✔✓✗✘]) You ', multiLine: true).allMatches(screen))
+        '✔✓'.contains(m[1]!)
+    ];
+
 class Explanation {
   Explanation(PendingCall call, Config config, {required bool translated}) {
     final args = call.args;
     var action = args is Map && args.containsKey('command')
-        ? 'Description: ${args['description'] ?? '(none)'}\n'
+        ? 'Description: ${args['description'] ?? args['reason'] ?? '(none)'}\n'
             'Shell command:\n${args['command']}'
         : args is Map && args.containsKey('prompt')
             ? 'The permission prompt, as the screen shows it:\n${args['prompt']}'
@@ -147,7 +188,7 @@ class Explanation {
     // Rex cuts the text of a request at 2048 bytes.
     final long = action.length > _maxChars;
     final cut = long ||
-        '${call.id}'.startsWith(requestId) &&
+        call.request.startsWith('approve ') &&
             utf8.encode(call.request).length > 2000 &&
             args is Map && args.containsKey('command');
     if (long) action = action.substring(0, _maxChars);
@@ -157,7 +198,7 @@ class Explanation {
     _ask = Ask(_system.replaceFirst('LANGUAGE', language),
         '<action>\n$action\n</action>', config);
     text = _ask.answer.then((answer) => answer == null
-        ? "No explanation this time. Read the command in Claude's pane."
+        ? "No explanation this time. Read the command in $agentName's pane."
         : cut
             ? '$answer\n\n**The action is very long. Its last part was not read.**'
             : answer);

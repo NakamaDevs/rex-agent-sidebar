@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'claude.dart';
+import 'codex.dart';
 import 'config.dart';
 import 'explain.dart';
 import 'item.dart';
@@ -44,6 +45,12 @@ class Reader {
 
   final _messages = <(int, Item)>[], _tools = <(int, Item)>[];
   var _agent = Claude();
+
+  /// Reads the records when the agent is Codex.
+  Codex? _codex;
+
+  /// Of a request of Codex: how many answers the screen had before it.
+  final _before = <Object?, int>{};
   File? _file;
   int _offset = 0, _number = 0, _count = 0;
   List<int> _tail = const [];
@@ -78,8 +85,16 @@ class Reader {
 
   /// Switches to the current transcript of the pane. True if it changed.
   Future<bool> followSession() async {
-    final records = await blockRecords(block, 'program_resume_records');
-    final file = Claude.transcript(records ?? const []);
+    final status = await blockRecords(block, 'program_status');
+    final codex = status?.whereType<Map>().where((r) => r['app'] == 'codex').firstOrNull;
+    final File? file;
+    if (codex != null) {
+      final owner = codex['owner'], pid = owner is Map ? owner['pid'] : null;
+      file = pid is int ? await Codex.transcript(pid) : null;
+    } else {
+      final records = await blockRecords(block, 'program_resume_records');
+      file = Claude.transcript(records ?? const []);
+    }
     if (file == null || file.path == _file?.path) return false;
     open(file);
     return true;
@@ -89,14 +104,18 @@ class Reader {
     _file = file;
     dropExplanation();
     _requests.clear();
+    _before.clear();
     _texts.clear();
     _seen = null;
     _left.clear();
+    final codex = Codex.wrote(file);
+    agentName = codex ? 'Codex' : 'Claude';
     final size = file.lengthSync();
     for (var length = _firstRead;; length *= 2) {
       _messages.clear();
       _tools.clear();
       _agent = Claude();
+      _codex = codex ? Codex() : null;
       _count = 0;
       _tail = const [];
       _offset = max(0, size - length);
@@ -132,21 +151,24 @@ class Reader {
         end >= 0;
         start = end + 1, end = data.indexOf(10, start)) {
       try {
-        final record = jsonDecode(
+        final line = jsonDecode(
             utf8.decode(Uint8List.sublistView(data, start, end),
                 allowMalformed: true));
-        if (record is! Json) continue;
-        for (final item in _agent.messages(record)) {
-          if (item.kind == Kind.agent) _count++;
-          final striped = item.kind == Kind.agent && _count.isEven;
-          _add(_messages, item.copy(striped: striped), keepMessages);
-          messages = true;
-        }
-        for (final item in _agent.tools(record)) {
-          _add(_tools, item, keepTools);
-          tools = true;
-          if (item.kind == Kind.call) _link(PendingCall(item.id, item.name, item.args));
-          if (item.kind == Kind.result) messages |= _settle(item);
+        if (line is! Json) continue;
+        for (final record in _codex?.convert(line) ?? [line]) {
+          if (record['type'] == 'denied') messages |= _refuse(record['timestamp']);
+          for (final item in _agent.messages(record)) {
+            if (item.kind == Kind.agent) _count++;
+            final striped = item.kind == Kind.agent && _count.isEven;
+            _add(_messages, item.copy(striped: striped), keepMessages);
+            messages = true;
+          }
+          for (final item in _agent.tools(record)) {
+            _add(_tools, item, keepTools);
+            tools = true;
+            if (item.kind == Kind.call) _link(PendingCall(item.id, item.name, item.args));
+            if (item.kind == Kind.result) messages |= _settle(item);
+          }
         }
       } on FormatException {
         continue;
@@ -165,6 +187,7 @@ class Reader {
       if (text == null || !isAbout(call, text)) continue;
       _texts.remove(id);
       _requests[call.id] = _requests.remove(id)!;
+      if (_before.remove(id) case final at?) _before[call.id] = at;
       final since = _left.remove(id);
       if (since != null) _left[call.id] = since;
       if (_asked == id) {
@@ -174,6 +197,32 @@ class Reader {
       }
       return;
     }
+  }
+
+  /// Notes that the user stopped Codex, which denies what it still asks for.
+  bool _refuse(Object? when) {
+    final open = _requests.values.where((r) => r.answer.isEmpty).toList();
+    for (final request in open) {
+      request
+        ..answer = denied
+        ..when = when as String?;
+    }
+    return open.isNotEmpty;
+  }
+
+  /// Notes the answers that the screen of Codex shows. True if there is one.
+  bool _readAnswers(String screen) {
+    final answers = codexAnswers(screen);
+    var changed = false;
+    for (final MapEntry(key: id, value: request) in _requests.entries) {
+      final at = _before[id];
+      if (request.answer.isNotEmpty || at == null || at >= answers.length) continue;
+      request
+        ..answer = answers[at] ? approved : denied
+        ..when = DateTime.now().toUtc().toIso8601String();
+      changed = true;
+    }
+    return changed;
   }
 
   /// Notes what the user answered, now that the output of a call is there.
@@ -211,6 +260,7 @@ class Reader {
   }
 
   void _leave(Object? id) {
+    if (_codex != null) return; // its screen or its transcript says it
     if (_requests[id]?.answer.isEmpty ?? false) {
       _left.putIfAbsent(id, DateTime.now);
     }
@@ -225,6 +275,17 @@ class Reader {
   /// The call that the first request is about. The same request gives the same
   /// call for as long as it waits.
   Future<PendingCall?> _requested(List<Map> asks) async {
+    if (_codex case final codex?) {
+      final at = '${asks.first['updated_at']}', seen = _seen;
+      if (seen != null && seen.$1 == at) return seen.$2;
+      final screen = await screenOf(block);
+      var call = codexRequest(screen, codex.running, id: '$at ');
+      if (call == null) return null; // the prompt can still come
+      if (seen != null && call.request == seen.$2.request) call = seen.$2;
+      _before.putIfAbsent(call.id, () => codexAnswers(screen).length);
+      _seen = (at, call);
+      return call;
+    }
     final calls = [
       for (final MapEntry(key: id, value: (name, args))
           in _agent.pending.entries)
@@ -255,6 +316,9 @@ class Reader {
     final records = await blockRecords(block, 'program_status');
     failures = records == null ? failures + 1 : 0;
     if (records == null) return;
+    if (_codex != null && _requests.values.any((r) => r.answer.isEmpty)) {
+      if (_readAnswers(await screenOf(block))) ready();
+    }
     final waiting =
         records.whereType<Map>().where((r) => r['state'] == 'blocked').toList();
     if (waiting.isEmpty) {

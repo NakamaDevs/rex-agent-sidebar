@@ -70,6 +70,7 @@ def run(path):
     with open(path) as f:
         item = json.load(f)
     os.unlink(path)
+    cm.config.agent = item.get("agent") or cm.config.agent
     cm.MAX_LINES = 50_000
     pictures = [png(i) for i in item["images"]]
 

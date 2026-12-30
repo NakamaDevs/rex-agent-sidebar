@@ -128,6 +128,40 @@ def choose(pending, request, screen="", key=""):
     return key, prompt[0], {"prompt": prompt[1]}, request + "\n" + prompt[1]
 
 
+def codex_request(screen, running, key=""):
+    """The permission prompt of Codex at the end of a screen, as (id, name,
+    args, request), or None. running is the code that asks for it."""
+    lines = [l.rstrip() for l in screen.rstrip().split("\n")]
+    start = max((i for i, l in enumerate(lines)
+                 if re.match(r"\s*(?:Would you like|Do you want|Allow )", l)), default=-1)
+    end = next((i for i, l in enumerate(lines) if i > start and re.match(r"\s*[›❯]?\s*1\. ", l)), -1)
+    if start < 0 or end < 0 or len(lines) - end > 40:
+        return None
+    box = lines[start:end]
+    text = "\n".join(box).strip()
+    key = "request " + key + text
+    at = next((i for i, l in enumerate(box) if re.match(r"\s*\$ ", l)), -1)
+    if at >= 0:
+        args = {"command": "\n".join([box[at].lstrip()[2:]] + [
+            re.sub(r"^ {1,4}", "", l) for l in box[at + 1:]]).strip()}
+        reason = re.search(r"^\s*Reason: (.*?)(?=\n\s*\n|\Z)", "\n".join(box[:at]), re.S | re.M)
+        if reason:
+            args["reason"] = " ".join(reason[1].split())
+        return key, "Bash", args, text
+    file = re.search(r"^\s*Destination: (.+)$", text, re.M)
+    question = " ".join(" ".join(text.split("\n\n")[0].split()).split("?")[0].split())
+    question = re.sub(r"^(?:Would you like|Do you want) to ", "", question)
+    shown = text + ("\n\nThe code that asks for it:\n" + running if running else "")
+    return (key, "Edit `%s`" % file[1].strip().split("/")[-1] if file else question,
+            {"prompt": shown}, text)
+
+
+def codex_answers(screen):
+    """The answers to its requests that Codex shows, in order: True for
+    approved."""
+    return [mark in "✔✓" for mark in re.findall(r"^\s*([✔✓✗✘]) You ", screen, re.M)]
+
+
 class Explanation:
     """A running request. poll() gives None until there is an answer."""
 
@@ -135,12 +169,12 @@ class Explanation:
         action = json.dumps({"tool": name, "input": args}, ensure_ascii=False, indent=1)
         if isinstance(args, dict) and "command" in args:
             action = "Description: %s\nShell command:\n%s" % (
-                args.get("description", "(none)"), args["command"])
+                args.get("description") or args.get("reason") or "(none)", args["command"])
         if isinstance(args, dict) and "prompt" in args:
             action = "The permission prompt, as the screen shows it:\n" + args["prompt"]
         # Rex cuts the text of a request at 2048 bytes.
         self.cut = len(action) > MAX_CHARS or (
-            "command" in args and len(request.encode()) > 2000 if isinstance(args, dict) else False)
+            "command" in args and request.startswith("approve ") and len(request.encode()) > 2000 if isinstance(args, dict) else False)
         self.ask = Ask(SYSTEM % (config.LANGUAGE_NAME + ", also for the three headings"
                                  if translation.on else "English"),
                        "<action>\n%s\n</action>" % action[:MAX_CHARS], TIMEOUT)
@@ -151,7 +185,7 @@ class Explanation:
             return None
         worked, text = answer
         if not worked:
-            return "No explanation this time. Read the command in Claude's pane."
+            return "No explanation this time. Read the command in %s's pane." % config.agent
         if self.cut:
             text += "\n\n**The action is very long. Its last part was not read.**"
         return text

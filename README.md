@@ -1,10 +1,10 @@
 # rex-agent-sidebar
 
-**Read what Claude Code tells you, without the wall of tool calls.** A sidebar for the [Rex](https://www.superlogical.com/rex) terminal that shows only the conversation, next to the pane where Claude keeps working.
+**Read what Claude Code or Codex tells you, without the wall of tool calls.** A sidebar for the [Rex](https://www.superlogical.com/rex) terminal that shows only the conversation, next to the pane where the agent keeps working.
 
-![Claude Code on the left, and on the right the sidebar with only its messages and an explanation of a permission request](docs/messages.png)
+![Claude Code, and next to it the sidebar with only its messages and an explanation of a permission request](docs/messages.png)
 
-A long Claude Code session is mostly commands and output. The few lines meant for you, such as a question or a result, scroll away between them. This plugin puts those lines in their own pane:
+A long agent session is mostly commands and output. The few lines meant for you, such as a question or a result, scroll away between them. This plugin puts those lines in their own pane:
 
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
 - **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
@@ -12,7 +12,7 @@ A long Claude Code session is mostly commands and output. The few lines meant fo
 - **Double-click anything to open it large**: messages, tool calls and images.
 - **Translate button**, as an option. Apple's translator does it on your Mac.
 
-It only reads. It never types into Claude's pane or answers a request for you.
+It only reads. It never types into the agent's pane or answers a request for you.
 
 ## Install
 
@@ -34,9 +34,9 @@ Then load it:
 rex config reload
 ```
 
-Focus a pane that runs Claude Code and press <kbd>⇧⌘B</kbd>.
+Focus a pane that runs Claude Code or Codex and press <kbd>⇧⌘B</kbd>.
 
-> **"No Claude Code session found"?** Rex learns which session a pane has from its own Claude Code hook. Run **Install Rex for Agents** from Rex's command palette, and start Claude again.
+> **"No Claude Code or Codex session found"?** For Claude Code, Rex learns which session a pane has from its own Claude Code hook. Run **Install Rex for Agents** from Rex's command palette, and start Claude again. Codex needs no setup.
 
 ## Use
 
@@ -65,12 +65,13 @@ require("rex-agent-sidebar").setup{
     tools = "cmd+shift+e",
     engine = false,       -- a key to change between Dart and Python
   },
+  side = "left",          -- of the agent pane: "left" or "right"
   width = 0.45,           -- share of the pane that the sidebar takes
   explain = false,        -- explain each permission request, with Claude
   language = "",          -- a translate button: "es", "pt", "fr", "de", "it", "ja", "ko" or "zh"
   translator = "apple",   -- "apple" (on this Mac) or "claude"
   model = "haiku",        -- the Claude model for explain and translator
-  icons = "",             -- a folder with your own agent.png, you.png and tool.png
+  icons = "",             -- a folder with your own agent.png, codex.png, you.png, tool.png
   engine = "dart",        -- "dart", "python" or "dart-source"
 }
 ```
@@ -96,20 +97,23 @@ The action **Switch Agent Sidebar Engine** changes between Dart and Python, and 
 | Rex server and CLI | 1.1.0-snapshot.3930 |
 | Rex app | 1.0.3-snapshot.2535 |
 | Claude Code | 2.1.358 |
+| Codex CLI | 0.173.0 |
 | macOS | 27.2.1, Apple silicon |
 | Python engine | 3.14.7 |
 | Dart SDK, to build | 3.11.5 |
 
-Not tested: Intel Macs, Linux, and Claude Code on a remote Rex host. The colors are made for a dark theme.
+Not tested: Intel Macs, Linux, and agents on a remote Rex host. The colors are made for a dark theme.
 
-Rex and the format of Claude Code's transcripts still change often. If an update breaks something, please [open an issue](https://github.com/NakamaDevs/rex-agent-sidebar/issues) with your versions.
+With Codex, a tool call shows once it has finished, because Codex writes it down only then.
+
+Rex and the formats of the transcripts still change often. If an update breaks something, please [open an issue](https://github.com/NakamaDevs/rex-agent-sidebar/issues) with your versions.
 
 ## Privacy
 
-- It reads Claude Code's transcript of the pane, in `~/.claude/projects`. It changes nothing there.
+- It reads the agent's transcript of the pane, in `~/.claude/projects` or `~/.codex/sessions`. It changes nothing there.
 - **By default nothing leaves your Mac.** There is no telemetry.
-- While Claude waits for a permission, it can read the prompt on that pane's screen, to show what the request is.
-- `explain = true` sends each action that needs your permission to Claude, through your own `claude` program and account. It counts toward your usage.
+- While the agent waits for a permission, it can read the prompt on that pane's screen, to show what the request is.
+- `explain = true` sends each action that needs your permission to Claude, also the ones of Codex, through your own `claude` program and account. It counts toward your usage.
 - `translator = "claude"` sends the messages you translate in the same way. `"apple"` does not.
 - It writes two small files in `~/.local/share/rex-agent-sidebar`: the state of the translate button and the chosen engine. An item you open large goes through a private temporary file, which is deleted at once.
 

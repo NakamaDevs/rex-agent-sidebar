@@ -16,6 +16,7 @@ local data = (os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share
 local options = {
   engine = "dart",       -- "dart", "python" or "dart-source"
   keys = { messages = "cmd+shift+b", tools = "cmd+shift+e" },
+  side = "left",         -- of the agent pane: "left" or "right"
   width = 0.45,          -- share of the pane that the sidebar takes
   language = "",         -- a translate button, such as "es"
   translator = "apple",  -- "apple" (on this Mac) or "claude"
@@ -77,6 +78,7 @@ local function help(name)
     "    tools = " .. value("tools") .. ",",
     "    engine = " .. value("engine") .. ",",
     "  },",
+    '  side = "' .. options.side .. '",',
     "  width = " .. options.width .. ",",
     '  engine = "' .. options.engine .. '",',
     '  language = "' .. options.language .. '",',
@@ -96,11 +98,12 @@ local function help(name)
       "Edit `" .. config .. "`. These are your settings now:", "", setup, "",
       "Then run `rex config reload`, and open the sidebar again.", "",
       "- **keys:** `false` leaves an action without a key",
+      "- **side:** `left` or `right` of the agent",
       "- **width:** the share of the pane that the sidebar takes, from 0 to 1",
       "- **language:** a translate button, such as `es`, `pt`, `fr` or `de`. Empty for none",
       "- **translator:** `apple` translates on this Mac, `claude` sends the messages to Claude",
       "- **explain:** `true` explains each permission request in plain words, with Claude",
-      "- **icons:** a folder with your own `agent.png`, `you.png` and `tool.png`" }, "\n"),
+      "- **icons:** a folder with your own `agent.png`, `codex.png`, `you.png` and `tool.png`" }, "\n"),
     es = table.concat({
       "# Atajos", "",
       "- " .. key("messages", "(sin tecla)") .. " muestra u oculta los mensajes",
@@ -111,11 +114,12 @@ local function help(name)
       "Edita `" .. config .. "`. Estos son tus ajustes actuales:", "", setup, "",
       "Después ejecuta `rex config reload` y vuelve a abrir la barra.", "",
       "- **keys:** `false` deja una acción sin tecla",
+      "- **side:** el lado del agente donde se abre la barra: `left` (izquierda) o `right` (derecha)",
       "- **width:** la parte del panel que ocupa la barra, de 0 a 1",
       "- **language:** un botón para traducir, como `es`, `pt`, `fr` o `de`. Vacío para no tenerlo",
       "- **translator:** `apple` traduce en este Mac, `claude` envía los mensajes a Claude",
       "- **explain:** `true` explica cada permiso en palabras sencillas, con Claude",
-      "- **icons:** una carpeta con tus propios `agent.png`, `you.png` y `tool.png`" }, "\n"),
+      "- **icons:** una carpeta con tus propios `agent.png`, `codex.png`, `you.png` y `tool.png`" }, "\n"),
   }
 end
 
@@ -154,9 +158,10 @@ local function parse(label)
 end
 
 local function open(kind, target)
+  local left = options.side == "left"
   local _, err = rex.session.new_split{
-    anchor_id = target, direction = "horizontal", side = "after",
-    ratio = 1 - options.width, focus = false,
+    anchor_id = target, direction = "horizontal", side = left and "before" or "after",
+    ratio = left and options.width or 1 - options.width, focus = false,
     layout = rex.layout.block{
       flavor = terminal .. ".shell", label = prefixes[kind] .. target,
       options = { command = command(kind, target) },
@@ -204,6 +209,14 @@ local function toggle(kind)
     for _, s in ipairs(sidebars) do
       if s.kind == kind then return { [kind] = "off" } end
     end
+    -- Codex reports what it does, and Claude Code its session.
+    local status = rex.block.call(terminal, "program_status", { block_id = target })
+    for _, r in ipairs(status and status.records or {}) do
+      if r.app == "codex" then
+        open(kind, target)
+        return { [kind] = "on" }
+      end
+    end
     local records = rex.block.call(terminal, "program_resume_records", { block_id = target })
     for _, r in ipairs(records and records.records or {}) do
       if r.program == "claude" then
@@ -211,7 +224,7 @@ local function toggle(kind)
         return { [kind] = "on" }
       end
     end
-    error("No Claude Code session found in this pane. If Claude is running here, run "
+    error("No Claude Code or Codex session found in this pane. If Claude is running here, run "
       .. '"Install Rex for Agents" from the command palette and start Claude again.', 0)
   end
 end
@@ -237,25 +250,28 @@ function M.setup(given)
     end
     options[key] = value
   end
+  if options.side ~= "left" and options.side ~= "right" then
+    error('rex-agent-sidebar: side must be "left" or "right"', 2)
+  end
   rex.action{
     name = "agent_sidebar_messages",
     title = "Toggle Agent Messages Sidebar",
     description = "Show the agent's messages beside its pane, without the tool calls",
-    keywords = "claude filter focus noise side panel",
+    keywords = "claude codex filter focus noise side panel",
     run = toggle("messages"),
   }
   rex.action{
     name = "agent_sidebar_tools",
     title = "Toggle Agent Tool Calls Sidebar",
     description = "Show the agent's tool calls beside its pane, in full",
-    keywords = "claude filter tools expanded verbose output side panel",
+    keywords = "claude codex filter tools expanded verbose output side panel",
     run = toggle("tools"),
   }
   rex.action{
     name = "agent_sidebar_engine",
     title = "Switch Agent Sidebar Engine",
     description = "Change between the Dart and the Python version of the sidebar",
-    keywords = "claude dart python",
+    keywords = "claude codex dart python",
     run = switch,
   }
   local keys = options.keys or {}

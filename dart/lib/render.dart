@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'highlight.dart' as hl;
 import 'item.dart';
+import 'services.dart' show agentName;
 import 'text.dart';
 
 final _question = RegExp(
@@ -357,7 +358,7 @@ class Renderer {
         final head = cut < 0 ? text : text.substring(0, cut);
         final rest = cut < 0 ? '' : text.substring(cut + 1).trim();
         return [
-          ...wrap(_inline(say('Claude asks to: ') + head, bold + yellow), '', '',
+          ...wrap(_inline(say('Claude asks to: ').replaceFirst('Claude', agentName) + head, bold + yellow), '', '',
               columns - 2),
           if (rest.isNotEmpty) '',
           if (rest.isNotEmpty)

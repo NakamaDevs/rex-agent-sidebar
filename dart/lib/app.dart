@@ -63,7 +63,7 @@ Future<void> runSidebar(String block, Config config,
   final reader = Reader(block, config, onlyTools: onlyTools);
   final language = Language(config);
   final pager = Pager(mouse: true);
-  final icons = loadIcons(config);
+  var icons = loadIcons(config);
   final renderer = Renderer(icons: icons.keys.toSet(), say: language.say);
   final end = Completer<void>();
   late final Translator translator;
@@ -83,6 +83,7 @@ Future<void> runSidebar(String block, Config config,
   void refresh({bool fresh = false}) {
     if (fresh) {
       cache = {};
+      icons = loadIcons(config);
       stdout.write(icons.values.join());
     }
     final wide = pager.columns, columns = (wide - 1).clamp(20, 120);
@@ -124,7 +125,7 @@ Future<void> runSidebar(String block, Config config,
 
   /// Sets the bottom row. True if it changed.
   bool bar() {
-    var note = language.say(reader.note);
+    var note = language.say(reader.note).replaceFirst('Claude', agentName);
     if (note.isEmpty && language.on) {
       note = translator.problem.isNotEmpty
           ? translator.problem
@@ -186,7 +187,7 @@ Future<void> runSidebar(String block, Config config,
     final (parts, images) = reader.expanded(shown(item));
     final folder = await Directory.systemTemp.createTemp('agent-sidebar-');
     final file = File('${folder.path}/item.json');
-    await file.writeAsString(jsonEncode({'parts': parts, 'images': images}));
+    await file.writeAsString(jsonEncode({'parts': parts, 'images': images, 'agent': agentName}));
     final args = {
       'command': [..._self, 'popup', file.path, '--config', config.source]
     };
@@ -265,6 +266,7 @@ Future<void> runPopup(String path, Config config) async {
   final file = File(path);
   final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
   await file.parent.delete(recursive: true);
+  agentName = data['agent'] as String? ?? agentName;
   final parts = [for (final p in data['parts'] as List) Item.fromJson(p as Map<String, dynamic>)];
   final pictures = [for (final i in data['images'] as List) Picture.read(i as String)];
   final language = Language(config);

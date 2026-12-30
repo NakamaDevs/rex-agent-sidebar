@@ -24,6 +24,9 @@ DATA = given.get("data") or os.path.join(
 # The claude program. The sidebar changes it to the one that runs in the pane.
 claude = "claude"
 
+# The name of the agent in the pane: Claude or Codex.
+agent = "Claude"
+
 # Languages of the translate button: name in English, and in the language.
 LANGUAGES = {
     "es": ("Latin American Spanish", "Español"), "pt": ("Brazilian Portuguese", "Português"),

@@ -374,9 +374,22 @@ def questions(args):
     return "\n".join(out)
 
 
+def unqueued(record):
+    """A message that the user sent while Claude worked, as a normal record.
+    Claude Code stores it as an attachment."""
+    queued = record.get("attachment")
+    if (record.get("type") != "attachment" or not isinstance(queued, dict)
+            or queued.get("type") != "queued_command"):
+        return record
+    return {"type": "user", "timestamp": record.get("timestamp"),
+            "isSidechain": record.get("isSidechain"), "isMeta": queued.get("isMeta"),
+            "origin": queued.get("origin"), "message": {"content": queued.get("prompt")}}
+
+
 def messages(record):
     """Yield (kind, (text, timestamp)) for the parts of a transcript record
     worth showing."""
+    record = unqueued(record)
     if record.get("isSidechain") or record.get("isMeta"):
         return
     content = (record.get("message") or {}).get("content")

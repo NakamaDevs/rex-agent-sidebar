@@ -82,8 +82,28 @@ class Claude {
         ]
       ].join('\n');
 
+  /// A message that the user sent while Claude worked, as a normal record.
+  /// Claude Code stores it as an attachment.
+  static Json _unqueued(Json record) {
+    final queued = record['attachment'];
+    if (record['type'] != 'attachment' ||
+        queued is! Json ||
+        queued['type'] != 'queued_command') {
+      return record;
+    }
+    return {
+      'type': 'user',
+      'timestamp': record['timestamp'],
+      'isSidechain': record['isSidechain'],
+      'isMeta': queued['isMeta'],
+      'origin': queued['origin'],
+      'message': {'content': queued['prompt']},
+    };
+  }
+
   /// The messages in a transcript record.
   Iterable<Item> messages(Json record) sync* {
+    record = _unqueued(record);
     if (record['isSidechain'] == true || record['isMeta'] == true) return;
     final when = record['timestamp'] as String?;
     final blocks = _blocks(record);

@@ -10,6 +10,7 @@
 local M = {}
 
 local MOST = 20 -- parts. More than this would not be easier to read.
+local TEXTS = 8 -- texts inside JSON that get their own part
 local EXTENSION = { markdown = "md", json = "json", diff = "diff", xml = "xml", html = "html" }
 
 -- JSON ------------------------------------------------------------------
@@ -89,6 +90,28 @@ function M.format_json(text)
     i = i + 1
   end
   return table.concat(out)
+end
+
+--- The texts inside JSON that are hard to read there, because they have many
+--- lines or are JSON themselves: { name, text }, in their order.
+function M.texts(json)
+  local out, key, i = {}, "", 1
+  while #out < TEXTS do
+    i = json:find('"', i, true)
+    if not i then break end
+    local j = i + 1
+    while json:sub(j, j) ~= '"' do j = j + (json:sub(j, j) == "\\" and 2 or 1) end
+    local ok, text = pcall(vim.json.decode, json:sub(i, j))
+    text = ok and vim.trim(text) or ""
+    if json:find("^%s*:", j + 1) then
+      key = text
+    elseif select(2, text:gsub("\n", "")) > 1
+        or #text >= 40 and text:find("^[{%[]") and pcall(vim.json.decode, text) then
+      out[#out + 1] = { name = key, text = text }
+    end
+    i = j + 1
+  end
+  return out
 end
 
 -- Other languages -------------------------------------------------------
@@ -207,15 +230,29 @@ function M.split(lines)
   end
   local function add(language, first, last)
     local text = vim.list_slice(lines, first, last)
+    local inside = {}
     if language == "json" then
-      text = vim.split(M.format_json(table.concat(text, "\n")), "\n")
+      local raw = table.concat(text, "\n")
+      text = vim.split(M.format_json(raw), "\n")
+      for _, found in ipairs(M.texts(raw)) do
+        for _, part in ipairs(M.split(vim.split(found.text, "\r?\n"))) do
+          if part.name == "" then part.name = found.name end
+          -- In a script, this line would be a comment. Here it is a heading.
+          if not part.language and part.lines[1]:find("^#+ %S") then part.language = "markdown" end
+          inside[#inside + 1] = part
+        end
+      end
     end
     local before = parts[#parts]
     close()
     -- Values one after another stay together, such as JSON Lines.
     if parts[#parts] == before and before and before.language == language and before.name == name then
       vim.list_extend(before.lines, text)
+      table.remove(parts)
+      vim.list_extend(parts, inside)
+      parts[#parts + 1] = before
     else
+      vim.list_extend(parts, inside) -- first, as they are easier to read
       parts[#parts + 1] = { name = name, language = language, lines = text }
     end
   end

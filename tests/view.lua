@@ -27,6 +27,12 @@ check("a diff ends where its hunk does",
 check("broken JSON is text", names('{"a": 1,\n"b": }\nlast'), { "output.txt" })
 check("JSON keeps its order, numbers and text", view.format_json([[{"b":1.50,"a":[],"s":"{\"x\", y}","n":12345678901234567890}]]),
   '{\n  "b": 1.50,\n  "a": [],\n  "s": "{\\"x\\", y}",\n  "n": 12345678901234567890\n}')
+check("shows the texts inside JSON on their own",
+  names([[{"results":"# Found\n\n- **one**\n- two","page":"The end\n","raw":"{\"a\": 1, \"b\": \"a somewhat longer text inside\"}"}]]),
+  { "results.md", "raw.json", "output.json" })
+check("a heading is enough for Markdown inside JSON",
+  names([[{"results":"# Search Results for: \n\nNo results found.\n","pagination_info":"End of results.\n"}]]),
+  { "results.md", "output.json" })
 check("lines up a table", view.format_tables({ "| a | long |", "|--|:-:|", "| x\\|y | é |", "end" }, 80),
   { "| a    | long |", "| ---- | :--: |", "| x\\|y | é    |", "end" })
 check("leaves a table that would not fit", view.format_tables({ "| a | b |", "|-|-|" }, 5), { "| a | b |", "|-|-|" })

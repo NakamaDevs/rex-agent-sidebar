@@ -134,7 +134,8 @@ class Pager {
         if (composer case final composer?) ...[
           if (_roomy) Composer.space,
           ...composer.rows(columns),
-          if (_roomy) Composer.space,
+          // Then one without color, so that it does not touch the buttons.
+          if (_roomy) ...[Composer.space, ''],
         ],
       ];
 

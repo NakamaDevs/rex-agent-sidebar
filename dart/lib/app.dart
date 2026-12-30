@@ -6,12 +6,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'composer.dart';
 import 'config.dart';
 import 'editor.dart';
 import 'explain.dart' show spanishHeadings;
 import 'images.dart';
 import 'item.dart';
 import 'pager.dart';
+import 'pane.dart';
 import 'reader.dart';
 import 'render.dart';
 import 'services.dart';
@@ -88,6 +90,11 @@ Future<void> runSidebar(String block, Config config,
   final reader = Reader(block, config, onlyTools: onlyTools);
   final language = Language(config);
   final pager = Pager(say: language.say);
+  final write = config.write && !onlyTools;
+  if (write) pager.composer = Composer();
+  // When the agent asked what the user is about to approve, or has answered.
+  String? confirming, answered;
+  final sinceApprove = Stopwatch();
   var icons = loadIcons(config);
   final renderer = Renderer(icons: icons.keys.toSet(), say: language.say);
   final end = Completer<void>();
@@ -164,7 +171,27 @@ Future<void> runSidebar(String block, Config config,
 
   /// Sets the bottom row. True if it changed.
   bool bar() {
-    var note = language.say(reader.note).replaceFirst('Claude', agentName);
+    String named(String text) => language.say(text).replaceFirst('Claude', agentName);
+    final open = write && reader.waitsFor?.$2 != answered ? reader.waitsFor : null;
+    if (confirming != open?.$2) confirming = null;
+    final sure = confirming != null;
+    final actions = [
+      if (open != null && !sure) ...[
+        Button('approve', language.say(' ✓ Approve '), color: Button.green),
+        Button('reject', language.say(' ✗ Reject '), color: Button.red),
+      ],
+      if (sure) Button('cancel', language.say(' Cancel ')),
+    ];
+    // Far from the first button, so that a double click cannot approve.
+    final last = sure
+        ? Button('approve once', language.say(' Yes, approve '), color: Button.green)
+        : null;
+    pager.composer
+      ?..hint = named('Message Claude…')
+      ..activeHint = language.say('Enter sends · ⌥ Enter new line · Esc leaves');
+    var note = named(open == null
+        ? reader.note
+        : reader.note.replaceFirst(' Answer in its pane.', ''));
     if (note.isEmpty && language.on) {
       note = translator.problem.isNotEmpty
           ? translator.problem
@@ -182,8 +209,12 @@ Future<void> runSidebar(String block, Config config,
     ];
     final changed = note != pager.note ||
         hint != pager.hint ||
-        buttons.join() != pager.buttons.join();
+        buttons.join() != pager.buttons.join() ||
+        '$actions$last' != '${pager.actions}${pager.last}';
     pager
+      ..actions = actions
+      ..last = last
+      ..question = sure ? language.say('Approve this once?') : ''
       ..note = note
       ..hint = hint
       ..buttons = buttons;
@@ -252,6 +283,35 @@ Future<void> runSidebar(String block, Config config,
     await folder.delete(recursive: true);
   }
 
+  void warn(String problem) =>
+      pager.warn(language.say(problem).replaceFirst('Claude', agentName));
+
+  Future<void> answer({required bool approve}) async {
+    final open = reader.waitsFor;
+    if (open == null || open.$2 == answered) return;
+    answered = open.$2; // the buttons go away
+    update();
+    final problem = await answerRequest(block, open.$1, open.$2,
+        approve: approve, codex: reader.isCodex);
+    if (problem == null) return;
+    if (answered == open.$2) answered = null;
+    update();
+    warn(problem);
+  }
+
+  var sending = false;
+  Future<void> send(String text) async {
+    if (sending) return;
+    sending = true;
+    final problem = await sendMessage(block, text);
+    sending = false;
+    if (problem != null) return warn(problem);
+    if (pager.composer?.text == text) pager.composer?.clear();
+    pager
+      ..follow = true
+      ..tell(language.say('✓ Sent'));
+  }
+
   pager.open();
   if (await reader.followSession()) reader.readNew();
   update(fresh: true);
@@ -269,6 +329,22 @@ Future<void> runSidebar(String block, Config config,
         final help = config.help[language.on ? language.code : 'en'] ??
             config.help['en'];
         if (help != null) popUp(Item(Kind.agent, help));
+      case Send(:final text):
+        send(text);
+      case Press(button: 'approve'):
+        confirming = reader.waitsFor?.$2;
+        sinceApprove
+          ..reset()
+          ..start();
+        update();
+      // The second click of a double click on Approve lands here.
+      case Press(button: 'cancel') when sinceApprove.elapsedMilliseconds > 500:
+        confirming = null;
+        update();
+      case Press(button: 'approve once') when confirming != null && confirming == reader.waitsFor?.$2:
+        answer(approve: true);
+      case Press(button: 'reject'):
+        answer(approve: false);
       case Press(button: 'tools'):
         reader.withTools = !reader.withTools;
         update(fresh: true);

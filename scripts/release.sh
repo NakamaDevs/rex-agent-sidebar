@@ -8,7 +8,7 @@ here=$PWD
 work=/private/tmp/rex-agent-sidebar-build
 rm -rf "$work"
 mkdir "$work"
-cp -R init.lua plugin.sh README.md LICENSE dart icons nvim python scripts swift "$work/"
+cp -R init.lua plugin.sh README.md LICENSE dart icons nvim scripts swift "$work/"
 rm -rf "$work/dart/.dart_tool"
 cd "$work"
 PUB_CACHE="$work/pub" scripts/build.sh
@@ -16,9 +16,8 @@ name="rex-agent-sidebar-macos-$(uname -m).tar.gz"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage" "$work"' EXIT
 mkdir -p "$here/dist" "$stage/rex-agent-sidebar/icons" "$stage/rex-agent-sidebar/licenses"
-cp -R init.lua plugin.sh README.md LICENSE bin nvim python "$stage/rex-agent-sidebar/"
+cp -R init.lua plugin.sh README.md LICENSE bin nvim "$stage/rex-agent-sidebar/"
 cp icons/*.png "$stage/rex-agent-sidebar/icons/"
-rm -rf "$stage/rex-agent-sidebar/python/__pycache__"
 # The Dart program contains these packages, so their licenses go with it.
 python3 - "$stage/rex-agent-sidebar/licenses" <<'PY'
 import json, pathlib, shutil, sys, urllib.parse

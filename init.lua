@@ -5,7 +5,7 @@
 -- It puts a sidebar next to the focused agent pane. The agent keeps running
 -- and keeps the keyboard focus. See the README for the options.
 
-local M = { version = "0.5.0" }
+local M = { version = "0.6.0" }
 
 local terminal = "com.superlogical.terminal"
 local prefixes = { messages = "agent messages ", tools = "agent tools " }
@@ -14,7 +14,7 @@ local data = (os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share
   .. "/rex-agent-sidebar"
 
 local options = {
-  engine = "dart",       -- "dart", "python" or "dart-source"
+  engine = "dart",       -- "dart", or "dart-source" to run the source code
   keys = { messages = "cmd+shift+b", tools = "cmd+shift+e" },
   side = "left",         -- of the agent pane: "left" or "right"
   width = 0.45,          -- share of the pane that the sidebar takes
@@ -23,9 +23,9 @@ local options = {
   translator = "apple",  -- "apple" (on this Mac) or "claude"
   explain = false,       -- explain permission requests, with Claude
   model = "haiku",       -- the Claude model for explain and translator
+  write = true,          -- write to the agent and answer its requests in the sidebar
   editor = "",           -- opens a tool call, such as "nvim". Empty for a pop-up
   icons = "",            -- a folder with your own agent.png, you.png, tool.png
-  python = { "python3" },
   dart = { "dart" },
 }
 
@@ -35,12 +35,6 @@ local function read(path)
   local text = f:read("*a")
   f:close()
   return text
-end
-
--- The engine that the switch action chose, or the one in the options.
-local function engine()
-  local chosen = (read(data .. "/engine") or ""):match("%S+")
-  return chosen or options.engine
 end
 
 local function append(list, ...)
@@ -66,7 +60,7 @@ local function pretty(key)
 end
 
 -- What a click on the shortcut in the bottom row opens.
-local function help(name)
+local function help()
   local keys, home = options.keys or {}, os.getenv("HOME")
   local folder = (os.getenv("XDG_CONFIG_HOME") or home .. "/.config") .. "/rex/"
   local config = os.getenv("REX_CONFIG") or folder .. "init.lua"
@@ -90,7 +84,6 @@ local function help(name)
     "  keys = {",
     "    messages = " .. value("messages") .. ",",
     "    tools = " .. value("tools") .. ",",
-    "    engine = " .. value("engine") .. ",",
     "  },",
     '  side = "' .. options.side .. '",',
     "  width = " .. options.width .. ",",
@@ -99,6 +92,7 @@ local function help(name)
     "  languages = { " .. (#options.languages > 0 and '"' .. table.concat(options.languages, '", "') .. '" ' or "") .. "},",
     '  translator = "' .. options.translator .. '",',
     "  explain = " .. tostring(options.explain) .. ",",
+    "  write = " .. tostring(options.write) .. ",",
     '  editor = "' .. options.editor .. '",',
     '  icons = "' .. options.icons .. '",',
     "}",
@@ -108,9 +102,10 @@ local function help(name)
       "# Shortcuts", "",
       "- " .. key("messages", "(no key)") .. " shows or hides the messages",
       "- " .. key("tools", "(no key)") .. " shows or hides the tool calls",
-      "- " .. key("engine", "(no key)") .. " changes between the Dart and the Python version. Now: " .. name,
-      "- **q** closes the sidebar, **G** goes to the end, and a double click (or ⌥ click) opens an item large",
-      "- Drag over text to select it. It is copied when you let go", "",
+      "- **q** three times closes the sidebar, **G** goes to the end, and a double click (or ⌥ click) opens an item large",
+      "- Drag over text to select it. It is copied when you let go",
+      "- Click the line at the bottom, or press **i**, to write to the agent. **Enter** sends, **⌥ Enter** adds a line and **Esc** leaves",
+      "- When the agent asks for permission, answer with the buttons. **Approve** asks again, and never allows more than that one time", "",
       "# Update", "",
       "You have version **" .. M.version .. "**. To get the latest one, run this in a terminal:", "", update, "",
       "Then close the sidebar and open it again.", "",
@@ -124,15 +119,17 @@ local function help(name)
       "- **language:** the first one in that list",
       "- **translator:** `apple` translates on this Mac, `claude` sends the messages to Claude",
       "- **explain:** `true` explains each permission request in plain words, with Claude",
+      "- **write:** `false` removes the line to write in and the buttons to answer",
       "- **editor:** opens a tool call on a double click, such as `nvim`. Empty for a pop-up",
       "- **icons:** a folder with your own `agent.png`, `codex.png`, `you.png` and `tool.png`" }, "\n"),
     es = table.concat({
       "# Atajos", "",
       "- " .. key("messages", "(sin tecla)") .. " muestra u oculta los mensajes",
       "- " .. key("tools", "(sin tecla)") .. " muestra u oculta las herramientas",
-      "- " .. key("engine", "(sin tecla)") .. " cambia entre la versión de Dart y la de Python. Ahora: " .. name,
-      "- **q** cierra la barra, **G** va al final y un doble clic (o ⌥ clic) abre un elemento en grande",
-      "- Arrastra sobre el texto para seleccionarlo. Se copia al soltar", "",
+      "- **q** tres veces cierra la barra, **G** va al final y un doble clic (o ⌥ clic) abre un elemento en grande",
+      "- Arrastra sobre el texto para seleccionarlo. Se copia al soltar",
+      "- Haz clic en la línea de abajo, o pulsa **i**, para escribir al agente. **Enter** envía, **⌥ Enter** agrega una línea y **Esc** sale",
+      "- Cuando el agente pide permiso, responde con los botones. **Aprobar** pregunta otra vez, y nunca permite más que esa única vez", "",
       "# Actualizar", "",
       "Tienes la versión **" .. M.version .. "**. Para obtener la última, ejecuta esto en una terminal:", "", update, "",
       "Después cierra la barra y vuelve a abrirla.", "",
@@ -146,35 +143,31 @@ local function help(name)
       "- **language:** el primero de esa lista",
       "- **translator:** `apple` traduce en este Mac, `claude` envía los mensajes a Claude",
       "- **explain:** `true` explica cada permiso en palabras sencillas, con Claude",
+      "- **write:** `false` quita la línea para escribir y los botones para responder",
       "- **editor:** abre una herramienta con doble clic, como `nvim`. Vacío para verla en una ventana de la barra",
       "- **icons:** una carpeta con tus propios `agent.png`, `codex.png`, `you.png` y `tool.png`" }, "\n"),
   }
 end
 
 local function command(kind, target)
-  local name = engine()
   local start
-  if name == "python" then
-    start = append(options.python, root .. "python/agent_sidebar.py")
-  elseif name == "dart-source" then
+  if options.engine == "dart-source" then
     start = append(options.dart, root .. "dart/bin/agent_sidebar.dart")
-  elseif name == "dart" then
+  else
     start = { root .. "bin/agent-sidebar" }
     if not read(start[1]) then
       error("rex-agent-sidebar: bin/agent-sidebar is missing. Install a release, or run scripts/build.sh.", 0)
     end
-  else
-    error('rex-agent-sidebar: engine must be "dart", "python" or "dart-source".', 0)
   end
   local own = options.icons:gsub("^~", os.getenv("HOME"))
   local config = rex.json.encode({
-    explain = options.explain, language = options.language,
+    explain = options.explain, write = options.write, language = options.language,
     languages = #options.languages > 0 and options.languages or false,
     editor = options.editor, translator = options.translator, model = options.model,
     icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
     helper = root .. "bin/translate", view = root .. "nvim/view.lua", data = data,
     key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "qqq",
-    help = help(name),
+    help = help(),
   })
   return append(start, "sidebar", target, kind, "--config", config)
 end
@@ -258,26 +251,17 @@ local function toggle(kind)
   end
 end
 
--- Changes between the Dart and the Python engine, and opens the sidebar of
--- this pane again.
-local function switch(ctx)
-  local name = engine() == "python" and "dart" or "python"
-  rex.fs.mkdir(data)
-  local f = assert(io.open(data .. "/engine", "w"))
-  f:write(name, "\n")
-  f:close()
-  local target, sidebars = find(ctx)
-  close(ctx, sidebars)
-  if sidebars[1] then open(sidebars[1].kind, target) end
-  return { engine = name }
-end
-
 function M.setup(given)
   for key, value in pairs(given or {}) do
-    if options[key] == nil then
+    if options[key] ~= nil then
+      options[key] = value
+    elseif key ~= "python" then  -- an option up to version 0.5
       error("rex-agent-sidebar: unknown option " .. tostring(key), 2)
     end
-    options[key] = value
+  end
+  if options.engine == "python" then options.engine = "dart" end  -- also up to 0.5
+  if options.engine ~= "dart" and options.engine ~= "dart-source" then
+    error('rex-agent-sidebar: engine must be "dart" or "dart-source"', 2)
   end
   if type(options.languages) ~= "table" then
     error('rex-agent-sidebar: languages must be a list, such as { "en", "es" }', 2)
@@ -299,17 +283,9 @@ function M.setup(given)
     keywords = "claude codex filter tools expanded verbose output side panel",
     run = toggle("tools"),
   }
-  rex.action{
-    name = "agent_sidebar_engine",
-    title = "Switch Agent Sidebar Engine",
-    description = "Change between the Dart and the Python version of the sidebar",
-    keywords = "claude codex dart python",
-    run = switch,
-  }
   local keys = options.keys or {}
   if keys.messages then rex.bind(keys.messages, "agent_sidebar_messages") end
   if keys.tools then rex.bind(keys.tools, "agent_sidebar_tools") end
-  if keys.engine then rex.bind(keys.engine, "agent_sidebar_engine") end
 end
 
 return M

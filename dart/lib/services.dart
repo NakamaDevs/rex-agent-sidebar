@@ -15,22 +15,34 @@ String agentName = 'Claude';
 
 /// Calls a method of a Rex block. Gives the records, or null on failure.
 Future<List<dynamic>?> blockRecords(String block, String method) async {
+  final answer = await blockCall(block, method);
+  return answer == null ? null : answer['records'] as List? ?? [];
+}
+
+/// The answer of a method of a Rex block, or null on failure.
+Future<Map<String, dynamic>?> blockCall(String block, String method) async {
   try {
     final r = await Process.run('rex', ['block', 'call', '-b', block, method],
             stdoutEncoding: utf8, stderrEncoding: utf8)
         .timeout(const Duration(seconds: 10));
     if (r.exitCode != 0) return null;
     final answer = jsonDecode(r.stdout as String);
-    return answer is Map ? answer['records'] as List? ?? [] : [];
+    return answer is Map<String, dynamic> ? answer : {};
   } catch (_) {
     return null;
   }
 }
 
 /// The text on the screen of a Rex block, or "" on failure.
-Future<String> screenOf(String block) async {
+Future<String> screenOf(String block) => _capture(['-b', block, '--trim']);
+
+/// The same with its colors and styles.
+Future<String> styledScreenOf(String block) =>
+    _capture(['-b', block, '--format', 'vt']);
+
+Future<String> _capture(List<String> options) async {
   try {
-    final r = await Process.run('rex', ['capture', '-b', block, '--trim'],
+    final r = await Process.run('rex', ['capture', ...options],
             stdoutEncoding: utf8, stderrEncoding: utf8)
         .timeout(const Duration(seconds: 10));
     return r.exitCode == 0 ? r.stdout as String : '';

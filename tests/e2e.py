@@ -5,7 +5,7 @@
   tests/e2e.py live     real Claude Code and Codex, which uses your accounts
   tests/e2e.py all      both
 
-Add words to choose what runs, such as: tests/e2e.py replay codex python
+Add words to choose what runs, such as: tests/e2e.py replay codex
 Run scripts/build.sh first. The sessions close at the end, and your settings
 and conversations are not used. --keep leaves the sessions open.
 """
@@ -156,10 +156,20 @@ class Agent:
         self.put("program_status", json.dumps({"records": [
             {"app": self.app, "state": state, "updated_at": self.now(),
              "owner": {"pid": self.pid}, **more}]}))
+        self.front(self.pid)
+
+    def front(self, pid):
+        """The program that gets the keys in the pane."""
+        self.put("process", json.dumps({"foreground": {"pid": pid}}))
+
+    def input(self, draft=""):
+        """Shows the line where the user writes to the agent."""
+        self.screen("\n".join(self.answers + [self.line % (draft or "\033[2mTry this\033[0m")]))
 
 
 class ClaudeAgent(Agent):
     app, name = "claude-code", "Claude"
+    yes, line = "1", "─" * 30 + "\n❯\u00a0%s\n" + "─" * 30
 
     def __init__(self, folder):
         project = folder / "claude/projects/demo"
@@ -205,6 +215,8 @@ class ClaudeAgent(Agent):
 
     def ask(self, command):
         self.key = self.call(command)
+        self.screen("\n".join(["─" * 30, " Bash command", "", "   " + command, "",
+                               " Do you want to proceed?", " ❯ 1. Yes", "   2. No"]))
         self.state("blocked", msg="approve Bash: " + command)
 
     def approve(self):
@@ -217,6 +229,7 @@ class ClaudeAgent(Agent):
 
 class CodexAgent(Agent):
     app, name = "codex", "Codex"
+    yes, line = "y", "› %s\n\n  model"
 
     def __init__(self, folder):
         self.file = folder / "rollout-2026-01-01T00-00-00-e2e.jsonl"
@@ -273,6 +286,7 @@ FAKE_REX = """#!/bin/sh
 case "$1 $2" in
   "block call") [ ! -e "%(folder)s/gone" ] || exit 1; exec cat "%(folder)s/$5" ;;
   "capture -b") exec cat "%(folder)s/screen" ;;
+  "send "*) { echo "$*"; cat; } > "%(folder)s/sent.new"; exec mv "%(folder)s/sent.new" "%(folder)s/sent" ;;
 esac
 exec "%(rex)s" "$@"
 """
@@ -305,13 +319,11 @@ def config(folder, model="test"):
         "help": {"en": "The settings of the test", "es": "Los ajustes de la prueba"}})
 
 
-def engine_command(engine):
-    return ([str(ROOT / "bin/agent-sidebar")] if engine == "dart"
-            else [sys.executable, "-B", str(ROOT / "python/agent_sidebar.py")])
+SIDEBAR = str(ROOT / "bin/agent-sidebar")
 
 
-def replay(name, engine, keep):
-    check = Checks(name + " " + engine)
+def replay(name, keep):
+    check = Checks(name)
     folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-e2e-")).resolve()
     (folder / "bin").mkdir()
     for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE),
@@ -326,7 +338,7 @@ def replay(name, engine, keep):
     agent.say("I look in the kitchen first.")
     agent.run("echo noise-command", "noise-output")
     start = ["/usr/bin/env", "PATH=%s:%s" % (folder / "bin", os.environ["PATH"]),
-             "CLAUDE_CONFIG_DIR=%s" % (folder / "claude"), *engine_command(engine)]
+             "CLAUDE_CONFIG_DIR=%s" % (folder / "claude"), SIDEBAR]
 
     def copied(expected):
         """Whether the clipboard of the test has a text, which it then loses."""
@@ -337,7 +349,7 @@ def replay(name, engine, keep):
         return ok
 
     seen = []
-    s = Session("e2e %s %s" % (name, engine), folder, [
+    s = Session("e2e %s" % name, folder, [
         *start,
         "sidebar", "test", "messages", "--config", config(folder)])
     pane = s.first
@@ -413,7 +425,7 @@ def replay(name, engine, keep):
         long = " ".join("word%d" % i for i in range(40))
         agent.user("Start\nof it " + long + " end-of-mine")
         check("shows a long message in full", shows("end-of-mine", "word20")
-              and "…" not in see(), see())
+              and "…" not in see().replace("Message %s…" % agent.name, ""), see())
         s.drag(pane, "of it", "end-of-mine")
         check("wrapped rows are copied as one line", copied("of it " + long + " end-of-mine"), seen)
         s.drag(pane, "Start", "of it")
@@ -479,12 +491,74 @@ def replay(name, engine, keep):
         check("goes back to the original", until(
             lambda: "ES Bash" not in see() and "✗ Denied" in see()), see())
 
+        # Writing to the agent, and answering it.
+        def sent(*expected):
+            """Whether Rex got exactly this, which the test then forgets."""
+            file = folder / "sent"
+            ok = until(lambda: file.exists() and file.read_text() == "\n".join(expected), 5)
+            seen[:] = [file.read_text() if file.exists() else "nothing", see()]
+            file.unlink(missing_ok=True)
+            return ok
+
+        nothing_sent = lambda: not (folder / "sent").exists()
+        agent.input()
+        agent.state("idle")
+        check("has a line to write in", shows("Message %s…" % agent.name), see())
+        s.click(pane, "Message " + agent.name)
+        shows("Enter sends")
+        s.send(pane, "qqq ñandú\033\rtwo")
+        check("shows what is written", shows("qqq ñandú", "two"), see())
+        s.send(pane, "\r")
+        check("sends the message", sent("send --submit -b test", "qqq ñandú\ntwo"), seen)
+        check("says that it was sent", shows("✓ Sent", "Enter sends") and "ñandú" not in see(), see())
+        agent.input("my draft")
+        s.send(pane, "keep me\r")
+        check("does not send into a draft", shows("There is a draft", "keep me") and nothing_sent(), see())
+        agent.input()
+        agent.front(1)
+        s.send(pane, "\r")
+        check("does not send to another program", shows("Another program is open") and nothing_sent(), see())
+        agent.ask("make fourth-test")
+        check("offers to answer", until(lambda: "✓ Approve " in see() and "✗ Reject " in see(), 14), see())
+        s.send(pane, "\r")
+        check("does not send while it asks", shows("waits for an answer first") and nothing_sent(), see())
+        check("the buttons come back", until(lambda: "✗ Reject " in see(), 10), see())
+        s.click(pane, "✓ Approve ", times=2)
+        check("a double click does not approve", shows("Approve this once?", "Yes, approve")
+              and not time.sleep(1) and nothing_sent(), see())
+        s.click(pane, "Cancel")
+        check("can go back", shows("✗ Reject "), see())
+        s.click(pane, "✓ Approve ")
+        shows("Yes, approve")
+        asking = (folder / "screen").read_text()
+        agent.screen(asking.replace("fourth-test", "other-thing"))
+        s.click(pane, "Yes, approve")
+        check("does not approve something else", shows("no longer the same") and nothing_sent(), see())
+        agent.screen(asking)
+        until(lambda: "✓ Approve " in see(), 10)
+        s.click(pane, "✓ Approve ")
+        shows("Yes, approve")
+        s.click(pane, "Yes, approve")
+        check("approves once", sent("send -b test", agent.yes), seen)
+        agent.approve()
+        check("the buttons go away", until(lambda: "Reject" not in see()), see())
+        agent.ask("make fifth-test")
+        shows("fifth-test", "✗ Reject ")
+        s.click(pane, "✗ Reject ")
+        check("rejects", sent("send -b test", "\033"), seen)
+        agent.deny()
+        agent.input()
+        until(lambda: "is waiting" not in see())
+        s.click(pane, "Enter sends") if "Enter sends" in see() else s.click(pane, "keep me")
+        s.send(pane, "\x15\033")
+        check("Esc leaves the line", shows("Message %s…" % agent.name), see())
+
         # Only the last 20 messages are translated.
         for i in range(20):
             agent.say("Filler %d" % i)
         whole = json.loads(config(folder))
         whole.update(editor=str(folder / "bin/editor"), translator="apple", helper=str(folder / "bin/translate"), explain=False)
-        far = Session("e2e whole %s %s" % (name, engine), folder,
+        far = Session("e2e whole %s" % name, folder,
                       [*start, "sidebar", "test", "messages", "--config", json.dumps(whole)])
         try:
             until(lambda: "Translate" in far.screen(far.first))
@@ -539,11 +613,10 @@ def replay(name, engine, keep):
 
         item = folder / "pop"
         item.mkdir()
-        part = ({"kind": "agent", "text": "Large text to copy"} if engine == "dart"
-                else ["claude", ["Large text to copy", None]])
+        part = {"kind": "agent", "text": "Large text to copy"}
         (item / "item.json").write_text(json.dumps(
             {"parts": [part], "images": [], "agent": agent.name}))
-        large = Session("e2e popup %s %s" % (name, engine), folder,
+        large = Session("e2e popup %s" % name, folder,
                         [*start, "popup", str(item / "item.json"), "--config", config(folder)])
         try:
             until(lambda: "Large text" in large.screen(large.first))
@@ -569,8 +642,8 @@ def replay(name, engine, keep):
 
 # Real agents.
 
-def live(name, engine, keep):
-    check = Checks(name + " live " + engine)
+def live(name, keep):
+    check = Checks(name + " live")
     folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-live-")).resolve()
     subprocess.run(["git", "init", "-q", str(folder)], check=True)
     if name == "claude":
@@ -580,7 +653,7 @@ def live(name, engine, keep):
         command = ["codex", "-c", 'projects."%s".trust_level="trusted"' % folder,
                    "-c", 'approvals_reviewer="user"', "-c", "check_for_update_on_startup=false",
                    "-a", "on-request", "-s", "read-only"]
-    s = Session("e2e live %s %s" % (name, engine), folder, [shutil.which(command[0]), *command[1:]])
+    s = Session("e2e live %s" % name, folder, [shutil.which(command[0]), *command[1:]])
     agent = s.first
     status = lambda: rex("block", "call", "-s", s.id, "-b", agent, "program_status")
     bar = lambda: s.pane("e2e sidebar")
@@ -623,7 +696,7 @@ def live(name, engine, keep):
                      s.screen(agent)):
             return check
         rex("do", "-s", s.id, "-e", SPLIT, "--args", json.dumps({
-            "anchor": agent, "command": [*engine_command(engine), "sidebar", agent, "messages",
+            "anchor": agent, "command": [SIDEBAR, "sidebar", agent, "messages",
                                          "--config", config(folder, "haiku")]}))
         check("opens next to the agent", until(bar))
         check("shows the request", until(lambda: "asks to" in see() and "first.txt" in see(), 15), see())
@@ -689,12 +762,11 @@ def main():
     kinds = ["replay", "live"] if "all" in words else pick(["replay", "live"])
     if not {"replay", "live", "all"} & set(words):
         kinds = ["replay"]
-    runs = [(kind, agent, engine) for kind in kinds for agent in pick(["claude", "codex"])
-            for engine in pick(["dart", "python"])]
+    runs = [(kind, agent) for kind in kinds for agent in pick(["claude", "codex"])]
     start = time.monotonic()
     with ThreadPoolExecutor(4) as pool:
         done = list(pool.map(
-            lambda r: {"replay": replay, "live": live}[r[0]](r[1], r[2], keep), runs))
+            lambda r: {"replay": replay, "live": live}[r[0]](r[1], keep), runs))
     if "live" in kinds:
         remove_trust()
     failed = [(c.name, *f) for c in done for f in c.failed]

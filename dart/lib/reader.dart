@@ -40,6 +40,11 @@ class Reader {
   /// What the bottom row says while the agent waits.
   String note = '';
 
+  /// The one request that waits for an answer, and when the agent asked. Null
+  /// if there is none, or more than one.
+  (PendingCall, String)? waitsFor;
+  bool get isCodex => _codex != null;
+
   /// Status checks that failed in a row.
   int failures = 0;
 
@@ -367,6 +372,7 @@ class Reader {
     final waiting =
         records.whereType<Map>().where((r) => r['state'] == 'blocked').toList();
     if (waiting.isEmpty) {
+      waitsFor = null;
       _seen = null;
       _requests.keys.forEach(_leave);
       dropExplanation();
@@ -375,9 +381,15 @@ class Reader {
     }
     if (_explanation == null) note = waitingNote;
     final asks = waiting.where((r) => r['kind'] != 'question').toList();
-    if (asks.isEmpty || onlyTools) return;
+    if (asks.isEmpty || onlyTools) {
+      waitsFor = null;
+      return;
+    }
     // Rex says what each request is for, such as "approve Bash: npm test".
     final call = await _requested(asks);
+    waitsFor = call == null || waiting.length > 1
+        ? null
+        : (call, '${waiting.first['updated_at']}');
     if (call == null || call.id == _asked) return;
     _leave(_asked);
     dropExplanation();

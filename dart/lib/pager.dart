@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'composer.dart';
 import 'item.dart';
 import 'selection.dart';
 import 'text.dart';
@@ -30,17 +31,27 @@ class Press extends Event {
   final String button;
 }
 
+/// The user sends the text of the composer.
+class Send extends Event {
+  Send(this.text);
+  final String text;
+}
+
 typedef Row = (String text, Item? item);
 
 /// A button of the bottom row. It has a color of its own while it is on.
 class Button {
-  const Button(this.name, this.text, {this.on = false});
+  const Button(this.name, this.text, {this.on = false, this.color});
 
   final String name, text;
   final bool on;
 
+  /// Its style, if it is not one of the usual two.
+  final String? color;
+
   static const off = '\x1B[38;5;252;48;5;238m';
-  String get style => on ? '\x1B[1;38;5;16;48;5;79m' : off;
+  static const green = '\x1B[1;38;5;16;48;5;79m', red = '\x1B[1;38;5;231;48;5;131m';
+  String get style => color ?? (on ? green : off);
 
   @override
   String toString() => '$name$text$on';
@@ -66,6 +77,19 @@ class Pager {
 
   /// The buttons at the right of the bottom row.
   List<Button> buttons = [];
+
+  /// Where the user writes a message. Null for no such line.
+  Composer? composer;
+
+  /// The buttons for a request, above the composer. The first ones are at the
+  /// left with [question] after them, and [last] is at the right.
+  List<Button> actions = [];
+  String question = '';
+  Button? last;
+
+  /// Says for a moment what went wrong, in the row of the actions.
+  String remark = '';
+  Timer? _remarkEnd;
 
   /// Name and text of the rows of the open menu, above the buttons. A click
   /// on a row is a [Press], and any click closes it.
@@ -95,7 +119,41 @@ class Pager {
 
   int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
   int get lines => stdout.hasTerminal ? stdout.terminalLines : 24;
-  int get height => max(1, lines - (note.isEmpty && buttons.isEmpty ? 0 : 1));
+  int get height => max(1, lines - _foot.length - (note.isEmpty && buttons.isEmpty ? 0 : 1));
+
+  bool get _hasActions => remark.isNotEmpty || actions.isNotEmpty;
+
+  /// The rows between the text and the bottom row.
+  List<String> get _foot => [
+        if (_hasActions) _actionRow(),
+        ...?composer?.rows(columns),
+      ];
+
+  /// First column, last column and button of each action.
+  List<(int, int, Button)> _actionPlaces() {
+    if (remark.isNotEmpty) return const [];
+    var x = 1;
+    return [
+      for (final b in actions) (x, (x += width(b.text) + 1) - 2, b),
+      if (last case final b?) (max(x, columns - width(b.text)), columns - 1, b),
+    ];
+  }
+
+  String _actionRow() {
+    if (remark.isNotEmpty) {
+      return '\x1B[1;31m${fold(remark, max(1, columns - 1)).first}$reset';
+    }
+    final places = _actionPlaces(), out = StringBuffer();
+    final start = places[actions.length - 1].$2 + 2;
+    final room = (last == null ? columns : places.last.$1) - start - 1;
+    if (question.isNotEmpty && room > 3) {
+      out.write('\x1B[${start}G$bold${fold(question, room).first}$reset');
+    }
+    for (final (first, _, button) in places) {
+      out.write('\x1B[${first}G${button.style}${button.text}$reset');
+    }
+    return '$out';
+  }
 
   void open() {
     stdin
@@ -108,17 +166,27 @@ class Pager {
     for (final signal in [ProcessSignal.sighup, ProcessSignal.sigterm, ProcessSignal.sigint]) {
       _done.add(signal
           .watch()
-          .listen((_) => _events.add(Quit(escape: false))));
+          .listen((signal) {
+        // Control-C while the user writes only empties the text.
+        if (signal == ProcessSignal.sigint && (composer?.active ?? false)) {
+          composer!
+            ..clear()
+            ..active = false;
+          return draw();
+        }
+        _events.add(Quit(escape: false));
+      }));
     }
     stdout.write('\x1B[?1049h\x1B[?25l\x1B[?7l'
-        '\x1B[?1002h\x1B[?1006h');
+        '\x1B[?1002h\x1B[?1006h\x1B[?2004h');
   }
 
   Future<void> close() async {
     _edge?.cancel();
     _noticeEnd?.cancel();
+    _remarkEnd?.cancel();
     try {
-      stdout.write('\x1B[?1002l\x1B[?1006l\x1B[?7h\x1B[?25h\x1B[?1049l');
+      stdout.write('\x1B[?2004l\x1B[?1002l\x1B[?1006l\x1B[?7h\x1B[?25h\x1B[?1049l');
       await stdout.flush();
       stdin
         ..lineMode = true
@@ -139,7 +207,7 @@ class Pager {
   }
 
   void draw() {
-    final end = _clamp(), out = StringBuffer('\x1B[?2026h');
+    final end = _clamp(), out = StringBuffer('\x1B[?2026h'), height = this.height;
     if (_head != null && _between().join('\n') != _chosen.join('\n')) {
       _unselect(); // there are other rows now
     }
@@ -147,6 +215,9 @@ class Pager {
       final i = top + y;
       out.write('\x1B[${y + 1};1H$reset\x1B[K');
       if (i < rows.length) out.write(_row(i));
+    }
+    for (final (i, row) in _foot.indexed) {
+      out.write('\x1B[${height + i + 1};1H$reset\x1B[K$row');
     }
     if (note.isNotEmpty || buttons.isNotEmpty) {
       final places = _places();
@@ -159,9 +230,9 @@ class Pager {
               ? _noticePlace
               : places.isEmpty ? columns : places.first.$1) - 2);
       if (width(text) > room) text = room == 0 ? '' : fold(text, room).first;
-      out.write('\x1B[${height + 1};1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
+      out.write('\x1B[$lines;1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
       for (final (i, (first, _, _)) in places.indexed) {
-        out.write('\x1B[${height + 1};${first}H${buttons[i].style}${buttons[i].text}$reset');
+        out.write('\x1B[$lines;${first}H${buttons[i].style}${buttons[i].text}$reset');
       }
     }
     if (menu.isNotEmpty) {
@@ -255,16 +326,32 @@ class Pager {
     unawaited(copy(text).then((worked) {
       if (!worked) return;
       final n = text.runes.length;
-      notice = n == 1
+      tell(n == 1
           ? say('✓ 1 character copied')
-          : say('✓ %d characters copied').replaceFirst('%d', '$n');
-      draw();
-      _noticeEnd?.cancel();
-      _noticeEnd = Timer(const Duration(seconds: 3), () {
-        notice = '';
-        draw();
-      });
+          : say('✓ %d characters copied').replaceFirst('%d', '$n'));
     }));
+  }
+
+  /// Shows a notice for a moment.
+  void tell(String text) {
+    notice = text;
+    draw();
+    _noticeEnd?.cancel();
+    _noticeEnd = Timer(const Duration(seconds: 3), () {
+      notice = '';
+      draw();
+    });
+  }
+
+  /// Shows what went wrong for a moment.
+  void warn(String text) {
+    remark = text;
+    draw();
+    _remarkEnd?.cancel();
+    _remarkEnd = Timer(const Duration(seconds: 6), () {
+      remark = '';
+      draw();
+    });
   }
 
   /// First column, last column and name of each button.
@@ -295,6 +382,7 @@ class Pager {
   static final _mouse = RegExp('^\x1B\\[<(\\d+);(\\d+);(\\d+)([Mm])');
   static final _other = RegExp('^(?:\x1B\\[[0-9;<?]*[@-~]|\x1BO.|\x1B[^\\[O])');
 
+  static const _paste = '\x1B[200~', _pasted = '\x1B[201~';
   int _quits = 0;
   final _sinceQuit = Stopwatch()..start();
 
@@ -308,6 +396,32 @@ class Pager {
         _buffer = _buffer.substring(m.end);
         moved |= _onMouse(int.parse(m[1]!), int.parse(m[2]!),
             int.parse(m[3]!) - 1, m[4] == 'M');
+        continue;
+      }
+      if (_buffer.startsWith(_paste)) {
+        final end = _buffer.indexOf(_pasted);
+        if (end < 0) break; // not complete yet
+        composer
+          ?..insert(utf8.decode(latin1.encode(_buffer.substring(_paste.length, end)),
+              allowMalformed: true))
+          ..active = true;
+        _buffer = _buffer.substring(end + _pasted.length);
+        moved = true;
+        continue;
+      }
+      if (composer case final composer? when composer.active) {
+        final (taken, send) = composer.key(_buffer);
+        if (taken > 0) {
+          _buffer = _buffer.substring(taken);
+          if (send) _events.add(Send(composer.text));
+          moved = true;
+          continue;
+        }
+        if (!_buffer.startsWith('\x1B')) break; // half of a character
+      } else if (composer != null && 'i\r\n'.contains(_buffer[0])) {
+        _buffer = _buffer.substring(1);
+        composer!.active = true;
+        moved = true;
         continue;
       }
       final key =
@@ -346,6 +460,10 @@ class Pager {
     if (_buffer == '\x1B') {
       _escape = Timer(const Duration(milliseconds: 150), () {
         _buffer = '';
+        if (composer?.active ?? false) {
+          composer!.active = false;
+          return draw();
+        }
         if (menu.isNotEmpty) {
           menu = [];
           return draw();
@@ -393,7 +511,8 @@ class Pager {
     final option = button == 8;
     if (button != 0 && !option) return false;
     if (down) {
-      final had = _head != null;
+      final had = _head != null || (composer?.active ?? false) && y < height;
+      if (y < height) composer?.active = false;
       _unselect();
       _pressed = y;
       if (y < height && top + y < rows.length) _anchor = (top + y, x - 1);
@@ -408,6 +527,14 @@ class Pager {
       if (y < height) {
         final i = top + y;
         _onItem(i < rows.length ? rows[i].$2 : null, option: option);
+      } else if (y == height && _hasActions) {
+        for (final (first, last, button) in _actionPlaces()) {
+          if (x >= first && x <= last) _events.add(Press(button.name));
+        }
+      } else if (y < height + _foot.length) {
+        composer?.active = true;
+        _pressed = null;
+        return true;
       } else {
         if (note.isEmpty && x <= width(hint)) _events.add(Press('help'));
         for (final (first, last, name) in _places()) {

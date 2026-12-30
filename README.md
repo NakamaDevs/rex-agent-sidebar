@@ -14,10 +14,11 @@ A long agent session is mostly commands and output. The few lines meant for you,
 - **Your queued messages.** With Claude Code, a message that it has not read yet shows as queued.
 - **Tool calls when you want them.** One button shows them in place, one line each, with a red mark on those that failed. A double click opens the input and output in full, in the sidebar's own window or in your editor. In Nvim, the output is split into its parts, such as Markdown, JSON and diffs, each with its colors and formatted.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
+- **Write and answer from the sidebar.** Send a message to the agent, and approve or reject what it asks for. Before it sends anything, the sidebar checks that the agent is still there, and that the request is the one you saw.
 - **Double-click anything to open it large**: messages, tool calls and images.
 - **Translate button.** It shows the last 20 messages in one language, both yours and those of the agent. The models of Apple do it on your Mac.
 
-It only reads. It never types into the agent's pane or answers a request for you.
+It types into the agent's pane only when you send a message or answer a request. With `write = false` it only reads.
 
 ## Install
 
@@ -93,6 +94,8 @@ It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0
 | <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls, in full |
 | Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
 | Drag | Select text. It is copied when you let go, and the bottom row says how much |
+| Click the line at the bottom, or <kbd>i</kbd> | Write to the agent. <kbd>Enter</kbd> sends, <kbd>⌥</kbd> <kbd>Enter</kbd> adds a line, <kbd>Esc</kbd> leaves |
+| **Approve**, **Reject** | Answer a request. Approve asks you again, and allows only that one time |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
 | <kbd>Tab</kbd>, or click its name | In Nvim, show the next part of an output |
 | <kbd>q</kbd> <kbd>q</kbd> <kbd>q</kbd> | Close the sidebar, or a tool call in Nvim |
@@ -112,7 +115,6 @@ require("rex-agent-sidebar").setup{
   keys = {
     messages = "cmd+shift+b",
     tools = "cmd+shift+e",
-    engine = false,       -- a key to change between Dart and Python
   },
   side = "left",          -- of the agent pane: "left" or "right"
   width = 0.45,           -- share of the pane that the sidebar takes
@@ -121,9 +123,10 @@ require("rex-agent-sidebar").setup{
   languages = { "en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh" },  -- the list. {} for no button
   translator = "apple",   -- "apple" (on this Mac) or "claude"
   model = "haiku",        -- the Claude model for explain and translator
+  write = true,           -- write to the agent and answer its requests in the sidebar
   editor = "",            -- opens a tool call on a double click, such as "nvim". Empty for a pop-up
   icons = "",             -- a folder with your own agent.png, codex.png, you.png, tool.png
-  engine = "dart",        -- "dart", "python" or "dart-source"
+  engine = "dart",        -- "dart", or "dart-source" to run the source code
 }
 ```
 
@@ -131,15 +134,11 @@ An explanation can be wrong. Read the command before you approve something that 
 
 Apple's translator needs macOS 26 or later, and the language in **System Settings > General > Language & Region > Translation Languages**. It is private and free, but it can get technical words wrong. Claude translates its own explanations of permission requests, and `translator = "claude"` uses it for everything. The interface itself is in English and Spanish.
 
-### Two engines
+### Run the source code
 
-The sidebar exists twice, with the same features, so you can use or change the one you like:
+The sidebar is a compiled Dart program and needs nothing else. To change it, use a clone of the repository and `engine = "dart-source"`, which runs the code with your own Dart SDK. Run `dart pub get` in `dart/` first.
 
-- **`dart`** is a compiled program. It is the default and needs nothing else.
-- **`dart-source`** runs the same code with your own Dart SDK. Run `dart pub get` in `dart/` first.
-- **`python`** needs Python 3.9 or later. It colors code if [Pygments](https://pygments.org) is installed.
-
-The action **Switch Agent Sidebar Engine** changes between Dart and Python, and remembers it.
+Up to version 0.5 there was a Python version too. `engine = "python"` now starts the Dart one.
 
 ## Tested with
 
@@ -150,7 +149,6 @@ The action **Switch Agent Sidebar Engine** changes between Dart and Python, and 
 | Claude Code | 2.1.358 |
 | Codex CLI | 0.173.0 and 0.180.0 |
 | macOS | 27.2.1, Apple silicon |
-| Python engine | 3.14.7 |
 | Dart SDK, to build | 3.11.5 |
 
 Not tested: Intel Macs, Linux, and agents on a remote Rex host. The colors are made for a dark theme.
@@ -163,10 +161,10 @@ Rex and the formats of the transcripts still change often. If an update breaks s
 
 - It reads the agent's transcript of the pane, in `~/.claude/projects` or `~/.codex/sessions`. It changes nothing there.
 - **By default nothing leaves your Mac.** There is no telemetry.
-- While the agent waits for a permission, it can read the prompt on that pane's screen, to show what the request is.
+- While the agent waits for a permission, it can read the prompt on that pane's screen, to show what the request is. It reads that screen too before it sends a message or an answer.
 - `explain = true` sends each action that needs your permission to Claude, also the ones of Codex, through your own `claude` program and account. It counts toward your usage.
 - `translator = "claude"` sends the messages you translate in the same way. `"apple"` does not.
-- It writes two small files in `~/.local/share/rex-agent-sidebar`: the state of the translate button and the chosen engine. An item you open large goes through a private temporary file, which is deleted at once.
+- It writes one small file in `~/.local/share/rex-agent-sidebar`: the state of the translate button. An item you open large goes through a private temporary file, which is deleted at once.
 
 ## Uninstall
 
@@ -206,7 +204,7 @@ tests/e2e.py             # the sidebar in Rex, with a scripted agent
 tests/e2e.py live        # the same with real Claude Code and Codex
 ```
 
-The end-to-end tests run both engines with both agents. They open Rex sessions, click in them, and close them at the end. `live` uses your Claude and Codex accounts.
+The end-to-end tests run with both agents, and need Python 3.9 or later. They open Rex sessions, click in them, and close them at the end. `live` uses your Claude and Codex accounts.
 
 ## License
 

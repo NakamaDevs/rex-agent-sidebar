@@ -21,6 +21,7 @@ class Config {
         helper = json['helper'] as String? ?? '',
         view = json['view'] as String? ?? '',
         editor = json['editor'] as String? ?? '',
+        write = json['write'] != false,
         key = json['key'] as String? ?? 'q',
         help = (json['help'] as Map? ?? {}).cast<String, String>(),
         icons = json['icons'] as String? ?? '',
@@ -49,6 +50,9 @@ class Config {
   /// The editor that opens a tool call, such as "nvim". Empty for the pop-up
   /// of the sidebar.
   final String editor;
+
+  /// Whether the user can write to the agent and answer its requests here.
+  final bool write;
 
   /// The shortcut of this sidebar, for the bottom row.
   final String key;
@@ -94,6 +98,25 @@ const labels = {
     ' show/hide · customize': ' mostrar/ocultar · personalizar',
     '✓ Approved': '✓ Aprobado',
     'queued': 'en cola',
+    '● Claude is waiting for you.': '● Claude te espera.',
+    ' ✓ Approve ': ' ✓ Aprobar ',
+    ' ✗ Reject ': ' ✗ Rechazar ',
+    ' Cancel ': ' Cancelar ',
+    'Approve this once?': '¿Aprobar solo esta vez?',
+    ' Yes, approve ': ' Sí, aprobar ',
+    'Message Claude…': 'Mensaje para Claude…',
+    'Enter sends · ⌥ Enter new line · Esc leaves': 'Enter envía · ⌥ Enter otra línea · Esc sale',
+    '✓ Sent': '✓ Enviado',
+    '✗ Claude is not running in its pane.': '✗ Claude no está abierto en su panel.',
+    '✗ Another program is open in the pane of Claude.': '✗ Hay otro programa abierto en el panel de Claude.',
+    '✗ Claude waits for an answer first.': '✗ Claude espera primero una respuesta.',
+    '✗ There is a draft in the pane of Claude. Send it or delete it first.':
+        '✗ Hay un borrador en el panel de Claude. Envíalo o bórralo primero.',
+    '✗ The pane of Claude does not show its input now.':
+        '✗ El panel de Claude no muestra ahora dónde escribir.',
+    '✗ The request is no longer the same. Look at it again.':
+        '✗ La solicitud ya no es la misma. Revísala otra vez.',
+    '✗ Rex could not send it.': '✗ Rex no pudo enviarlo.',
     'failed': 'falló',
     'translating…': 'traduciendo…',
     '✗ Denied': '✗ Rechazado',

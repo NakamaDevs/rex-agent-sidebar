@@ -26,9 +26,12 @@ You need Rex on a Mac with Apple silicon. Install the plugin in one of two ways,
 
 ```sh
 brew install nakamadevs/tap/rex-agent-sidebar
+rex-agent-sidebar setup
 ```
 
-Add one line to `~/.config/rex/init.lua` (create the file if you don't have it), and run `rex config reload`:
+`setup` adds the plugin to your Rex config. It first shows each step, and where to read the code. Then it asks, keeps a copy of your config, and puts it back if Rex finds an error. `--dry-run` only shows the steps.
+
+Or do it yourself. Add one line to `~/.config/rex/init.lua` (create the file if you don't have it), and run `rex config reload`:
 
 ```lua
 dofile("/opt/homebrew/opt/rex-agent-sidebar/init.lua").setup{}
@@ -57,6 +60,17 @@ rex config reload
 ```
 
 To update, run the first command again.
+
+### Check what you installed
+
+GitHub builds each release from the public code, and [signs it](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations). The build is in [release.yml](.github/workflows/release.yml). This checks the signature, and compares each file with your copy:
+
+```sh
+rex-agent-sidebar verify                        # with Homebrew
+~/.config/rex/rex-agent-sidebar/plugin.sh verify  # without
+```
+
+It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0 are not signed.
 
 ### If it finds no session
 
@@ -175,6 +189,7 @@ This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart 
 ```sh
 scripts/build.sh
 (cd dart && dart test)   # the parts
+tests/setup.sh           # the setup command
 tests/e2e.py             # the sidebar in Rex, with a scripted agent
 tests/e2e.py live        # the same with real Claude Code and Codex
 ```

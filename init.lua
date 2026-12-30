@@ -5,7 +5,7 @@
 -- It puts a sidebar next to the focused agent pane. The agent keeps running
 -- and keeps the keyboard focus. See the README for the options.
 
-local M = {}
+local M = { version = "0.3.2" }
 
 local terminal = "com.superlogical.terminal"
 local prefixes = { messages = "agent messages ", tools = "agent tools " }
@@ -71,6 +71,14 @@ local function help(name)
   -- Homebrew has the plugin in its own folder.
   local brew = root:match("^(.*)/libexec/$")
   local load = brew and 'dofile("' .. brew .. '/init.lua")' or 'require("rex-agent-sidebar")'
+  local update = "curl -fsSL https://github.com/NakamaDevs/rex-agent-sidebar/releases/latest/download/"
+    .. "rex-agent-sidebar-macos-arm64.tar.gz | tar xz -C ~/.config/rex"
+  if brew then
+    update = "brew update && brew upgrade rex-agent-sidebar"
+  elseif read(root .. "dart/pubspec.yaml") then  -- a clone of the repository
+    update = "cd " .. root .. " && git pull && scripts/build.sh"
+  end
+  update = "```sh\n" .. update .. " && rex config reload\n```"
   config = config:gsub("^" .. home:gsub("%p", "%%%0"), "~")
   local function key(which, none) return keys[which] and "**" .. pretty(keys[which]) .. "**" or none end
   local function value(which) return keys[which] and '"' .. keys[which] .. '"' or "false" end
@@ -99,6 +107,9 @@ local function help(name)
       "- " .. key("engine", "(no key)") .. " changes between the Dart and the Python version. Now: " .. name,
       "- **q** closes the sidebar, **G** goes to the end, and a double click (or ⌥ click) opens an item large",
       "- Drag over text to select it. It is copied when you let go", "",
+      "# Update", "",
+      "You have version **" .. M.version .. "**. To get the latest one, run this in a terminal:", "", update, "",
+      "Then close the sidebar and open it again.", "",
       "# Customize", "",
       "Edit `" .. config .. "`. These are your settings now:", "", setup, "",
       "Then run `rex config reload`, and open the sidebar again.", "",
@@ -116,6 +127,9 @@ local function help(name)
       "- " .. key("engine", "(sin tecla)") .. " cambia entre la versión de Dart y la de Python. Ahora: " .. name,
       "- **q** cierra la barra, **G** va al final y un doble clic (o ⌥ clic) abre un elemento en grande",
       "- Arrastra sobre el texto para seleccionarlo. Se copia al soltar", "",
+      "# Actualizar", "",
+      "Tienes la versión **" .. M.version .. "**. Para obtener la última, ejecuta esto en una terminal:", "", update, "",
+      "Después cierra la barra y vuelve a abrirla.", "",
       "# Personalizar", "",
       "Edita `" .. config .. "`. Estos son tus ajustes actuales:", "", setup, "",
       "Después ejecuta `rex config reload` y vuelve a abrir la barra.", "",

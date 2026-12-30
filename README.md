@@ -38,7 +38,11 @@ Or do it yourself. Add one line to `~/.config/rex/init.lua` (create the file if 
 dofile("/opt/homebrew/opt/rex-agent-sidebar/init.lua").setup{}
 ```
 
-`brew upgrade` updates it. Close and open the sidebar after an update.
+To update it, run this, then close and open the sidebar. Without `brew update`, Homebrew can miss a new version for a day:
+
+```sh
+brew update && brew upgrade rex-agent-sidebar && rex config reload
+```
 
 ### Without Homebrew
 
@@ -60,7 +64,9 @@ Then load it:
 rex config reload
 ```
 
-To update, run the first command again.
+To update, run the first and the last command again, then close and open the sidebar.
+
+A click on the shortcut in the bottom row of the sidebar shows your version and how to update it.
 
 ### Check what you installed
 

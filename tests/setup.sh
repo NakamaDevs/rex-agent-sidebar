@@ -50,6 +50,9 @@ $line.setup{
   side = \"right\",
 }" "$(cat "$REX_CONFIG")"
 
+is "the versions agree" "$(sed -n 's/^version: //p' "$root/dart/pubspec.yaml")" \
+  "$(sed -n 's/^local M = { version = "\(.*\)" }$/\1/p' "$root/init.lua")"
+
 config 'BROKEN'
 setup --yes && { echo "FAIL a broken config passed"; exit 1; }
 is "puts the old config back" BROKEN "$(cat "$REX_CONFIG")"

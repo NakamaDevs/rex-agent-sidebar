@@ -25,7 +25,8 @@ jobs:
           sdk: 3.11.5
       - name: Check that the tag is the version
         if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version: //p' dart/pubspec.yaml)"
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version: //p' dart/pubspec.yaml)"
       - name: Test
         run: |
           (cd dart && dart pub get && dart analyze && dart test)

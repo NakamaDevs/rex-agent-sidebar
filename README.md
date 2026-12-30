@@ -44,6 +44,8 @@ To update it, run this, then close and open the sidebar. Without `brew update`, 
 brew update && brew upgrade rex-agent-sidebar && rex config reload
 ```
 
+If Homebrew refuses to load the formula "from untrusted tap", run `brew trust --formula nakamadevs/tap/rex-agent-sidebar` first.
+
 ### Without Homebrew
 
 There is nothing else to install.

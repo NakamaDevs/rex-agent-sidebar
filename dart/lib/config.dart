@@ -85,6 +85,7 @@ const labels = {
     ' show/hide · customize': ' mostrar/ocultar · personalizar',
     '✓ Approved': '✓ Aprobado',
     'queued': 'en cola',
+    'translating…': 'traduciendo…',
     '✗ Denied': '✗ Rechazado',
     'Translating…': 'Traduciendo…',
     '✓ 1 character copied': '✓ 1 carácter copiado',

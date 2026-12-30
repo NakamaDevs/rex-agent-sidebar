@@ -34,7 +34,8 @@ def fold(line, columns):
     """Cut a styled line into rows that fit, keeping its style and margin."""
     if len(line) <= columns and "\033" not in line and line.isascii():
         return [line]
-    margin = len(MARGIN.match(line)[1])
+    # The text is right of an icon, which takes 4 cells and a space.
+    margin = 5 if "\U0010eeee" in line else len(MARGIN.match(line)[1])
     margin = margin if margin <= columns // 3 else 0
     fill = "\033[K" in line
     rows, row, used, style = [], "", 0, ""
@@ -55,7 +56,8 @@ def fold(line, columns):
                  2 if unicodedata.east_asian_width(c) in "WF" else 1)
             if used + w > columns:
                 rows.append((row + IN_WORD, used, style))
-                row, used = " " * margin + style, margin
+                back = "".join(re.findall(r"\033\[48;[0-9;]*m", style)[-1:])
+                row, used = back + " " * margin + style, margin
             row += c
             used += w
     rows.append((row, used, style))

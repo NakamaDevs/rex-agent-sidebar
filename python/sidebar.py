@@ -20,7 +20,7 @@ import config
 import explain
 import highlight as hl
 from pager import Pager, fold
-from selection import AT_SPACE
+from selection import AT_SPACE, NO_SPACE
 from translate import label as say, translation
 
 KEEP = 300          # messages kept on screen
@@ -35,16 +35,23 @@ REMOVED, ADDED = "\033[48;2;67;24;28m", "\033[48;2;18;52;33m"  # diff background
 SHELL = ("bash", "sh", "zsh", "shell")
 MAX_LINES = 1000    # lines shown for one tool input or output
 ANSI = re.compile(r"\033\[[0-?]*[ -/]*[@-~]|\033\][^\007\033]*(?:\007|\033\\)")
-TOKEN = re.compile(r"\033\[[0-9;]*m|\033\]8;;[^\033]*\033\\|\s+|[^\s\033]+")
+# Chinese and Japanese have no spaces, so a line can end after any character,
+# but not before a closing mark or after an opening one.
+HAN, OPENS = r"\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF", "「『（［｛〈《【〔"
+CLOSES = "、。，．・：；？！」』）］｝〉》】〕ー々…‥ぁぃぅぇぉっゃゅょァィゥェォッャュョ"
+TOKEN = re.compile(r"\033\[[0-9;]*m|\033\]8;;[^\033]*\033\\|\s+"
+                   "|[%s]*[%s][%s]*|[^\\s\033%s]+[%s]*" % (OPENS, HAN, CLOSES, HAN, CLOSES))
 NOTICE = re.compile(r"\s*<[a-z-]+[ >]")
 # Icons by message kind: Kitty image ID and file. A queued message is one of
 # the user that the agent has not read yet.
 ICONS = {"claude": (67, "agent.png"), "you": (68, "you.png"),
-         "call": (69, "tool.png"), "queued": (70, "you.png")}
+         "call": (69, "tool.png"), "queued": (70, "you.png"),
+         "claude waiting": (71, "agent.png")}
+TRANSLATED = 20  # how many of the last messages are translated
 LINK_END = "\033]8;;\033\\"
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 # A question mark that ends a word. Code and link addresses do not count.
-QUESTION = re.compile(r"\w[\"'”’)*_»\]]*\?+(?=[\s\"'”’)*_»\],.;:!]|$)")
+QUESTION = re.compile(r"\w[\"'”’)*_»\]]*\?+(?=[\s\"'”’)*_»\],.;:!]|$)|？")
 # Answers to a request. Words of the user can follow the second one.
 APPROVED, DENIED = "✓ Approved", "✗ Denied"
 REJECTED = "The user doesn't want to proceed with this tool use"
@@ -66,7 +73,7 @@ def width(s):
 def wrap(text, first, rest, columns):
     """Wrap styled text; escape sequences take no space. Each line stands
     alone, so a style or a link that goes on is opened again."""
-    lines, line, used, empty = [], first, width(first), True
+    lines, line, used, empty, spaced = [], first, width(first), True, False
     style, link = "".join(re.findall(r"\033\[[0-9;]*m", first.rpartition(RESET)[2])), ""
     for tok in TOKEN.findall(text):
         if tok.startswith("\033"):
@@ -77,18 +84,20 @@ def wrap(text, first, rest, columns):
                 style = "" if tok == RESET else style + tok
             continue
         if tok.isspace():
+            spaced = True
             if not empty and used < columns:
                 line += " "
                 used += 1
             continue
         w = width(tok)
         if not empty and used + w > columns:
-            lines.append(line + (LINK_END if link else "") + (RESET if style else "") + AT_SPACE)
+            lines.append(line + (LINK_END if link else "") + (RESET if style else "")
+                         + (AT_SPACE if spaced else NO_SPACE))
             line, used = rest + style + link, width(rest)
         # A word longer than the line is cut later, by fold().
         line += tok
         used += w
-        empty = False
+        empty = spaced = False
     lines.append(line)
     return lines
 
@@ -274,7 +283,7 @@ def load_icon(image_id, name):
         return ""
     with open(path, "rb") as f:
         data = f.read()
-    if image_id == ICONS["queued"][0]:
+    if image_id in (ICONS["queued"][0], ICONS["claude waiting"][0]):
         data = badge.queued(data) or data
     data = base64.b64encode(data).decode()
     parts = [data[i:i + 4096] for i in range(0, len(data), 4096)]
@@ -322,7 +331,9 @@ def image_data(blocks):
             and (b.get("source") or {}).get("type") == "base64"]
 
 
-def render(kind, text, columns, icons=()):
+def render(kind, text, columns, icons=(), waiting=False):
+    """An item as text. While it is waiting for its translation it looks
+    quiet, as a queued message."""
     if kind in ("call", "result"):
         return render_tool(kind, text, icons)
     answer = ""
@@ -330,7 +341,10 @@ def render(kind, text, columns, icons=()):
         text = text["text"], text["when"], (), text["answer"]
         answer = text[3]
     text, when, images = (*text, ())[:3] if isinstance(text, tuple) else (text, None, ())
-    time_line = stamp(when)
+    time_line = DIM + "  " + say("queued") + RESET + "\n" if kind == "queued" else stamp(when)
+    if waiting:
+        time_line = "%s%s%s%s%s\n" % (time_line.rstrip(), DIM, " · " if time_line else "  ",
+                                     say("translating…"), RESET)
     text = CONTROL.sub("", text.replace("\t", "    ")).strip()
     who = kind.split()[0]
     if who in icons:
@@ -340,9 +354,9 @@ def render(kind, text, columns, icons=()):
         for line in text.split("\n"):
             lines += wrap(line.strip(), "  " + style if lines else style if who in icons
                           else YELLOW + "◷" + RESET + " " + style, "  " + style, columns)
-        lines, label = [line + RESET for line in lines], DIM + "  " + say("queued") + RESET
-        return (beside_icon(who, label, lines) if who in icons
-                else "\n".join([label] + lines)) + "\n\n"
+        lines = [line + RESET for line in lines]
+        return (beside_icon(who, time_line, lines) if who in icons
+                else time_line + "\n".join(lines)) + "\n\n"
     if kind == "you":
         lines = []
         for line in text.strip().split("\n"):
@@ -352,7 +366,7 @@ def render(kind, text, columns, icons=()):
         if who in icons:
             lines = [DIM + lines[0].replace(DIM + "❯ ", "", 1) + RESET] + [
                 DIM + line + RESET for line in lines[1:]]
-            return beside_icon(who, time_line, lines) + "\n\n"
+            return beside_icon("queued" if waiting else who, time_line, lines) + "\n\n"
         return time_line + "\n".join(lines) + RESET + "\n\n"
     if kind == "note":
         return YELLOW + "● " + text + RESET + "\n\n"
@@ -370,12 +384,18 @@ def render(kind, text, columns, icons=()):
                          + stamp(when).rstrip())
             if said:
                 lines += wrap(" ".join(said.split()), "  ", "  ", columns - 2)
+        if waiting:
+            lines.append(DIM + say("translating…") + RESET)
         return "\n".join(YELLOW + "▌ " + RESET + line for line in lines) + "\n\n"
     lines = markdown(text, columns) or [""]
     # The icon or a white dot takes the place of the first two-space margin.
-    first = lines[0][2:] if lines[0].startswith("  ") else lines[0]
+    lines[0] = lines[0][2:] if lines[0].startswith("  ") else lines[0]
+    if waiting:
+        quiet = DIM + ITALIC
+        lines = [quiet + line.replace(RESET, RESET + quiet) + RESET for line in lines]
+    first = lines[0]
     if who in icons:
-        text = beside_icon(who, time_line, [first] + lines[1:])
+        text = beside_icon("claude waiting" if waiting else who, time_line, [first] + lines[1:])
     else:
         text = time_line + "\n".join(["● " + first] + lines[1:])
     return (stripe(text) if kind == "claude striped" else text) + "\n\n"
@@ -904,9 +924,10 @@ def run(block, tools):
         old, cache, done = cache, {}, {}
         for item in items:
             shown = translated(item)
-            key = id(item), shown is not item, str(item[1]) if item[0] == "approval" else ""
+            waiting = translation.on and words(item) in translation.busy
+            key = id(item), shown is not item, waiting, str(item[1]) if item[0] == "approval" else ""
             done[id(item)] = cache[key] = old.get(key) or [
-                (row, item) for line in render(*shown, columns(), icons)[:-1].split("\n")
+                (row, item) for line in render(*shown, columns(), icons, waiting)[:-1].split("\n")
                 for row in fold(line, wide)]
         # Keep the first message in view that is still there in its place.
         # It can be gone, when it was a tool call or an old message.
@@ -938,21 +959,12 @@ def run(block, tools):
         return changed
 
     def translate():
-        """Ask for the messages in view, the newest first, and a few above.
-        On this Mac it costs nothing, so there all the others come next."""
-        if not translation.on:
-            return
-        seen = {}
-        low = max(0, pager.top - pager.height())
-        for _, item in reversed(pager.rows[low:pager.top + pager.height()]):
-            seen.setdefault(id(item), item)
-        if config.TRANSLATOR != "claude":
-            for item in reversed(reader.shown):
-                if item[0] != "approval" or translation.by_requests is translation.by:
-                    seen.setdefault(id(item), item)
-        for requests in (False, True):
-            translation.want([text for item in seen.values() if (text := words(item))
-                              and (item[0] == "approval") == requests], requests)
+        """Ask for the last messages, the newest first. True if some are new."""
+        last = [item for item in reversed(reader.shown) if words(item)][:TRANSLATED]
+        asked = [translation.want([words(item) for item in last
+                                   if (item[0] == "approval") == requests], requests)
+                 for requests in (False, True)]
+        return any(asked)
 
     with Pager(say) as pager:
         reader.follow_session()
@@ -999,7 +1011,7 @@ def run(block, tools):
                     if reader.failures >= 5:
                         return  # the Claude pane is gone
                 changed = reader.read_new() | reader.settle_running() | reader.explained() | translation.finished()
-                translate()
+                changed |= translate()
                 if pager.resized:
                     pager.resized = False
                     refresh(fresh=True)

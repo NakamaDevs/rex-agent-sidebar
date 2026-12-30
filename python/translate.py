@@ -37,6 +37,7 @@ LABELS = {"es": {
     " show/hide · customize": " mostrar/ocultar · personalizar",
     "✓ Approved": "✓ Aprobado",
     "queued": "en cola",
+    "translating…": "traduciendo…",
     "✗ Denied": "✗ Rechazado",
     "Translating…": "Traduciendo…",
     "✓ 1 character copied": "✓ 1 carácter copiado",
@@ -205,12 +206,13 @@ class Translation:
         return bool(answers)
 
     def want(self, texts, requests=False):
-        """Start to translate the texts that are new."""
+        """Start to translate the texts that are new. True if there are some."""
         new = [t for t in dict.fromkeys(texts)
                if t not in self.known and t not in self.failed and t not in self.busy]
         if self.on and new:
             self.busy.update(new)
             self._take((self.by_requests if requests else self.by).start(new))
+        return self.on and bool(new)
 
     def finished(self):
         """Take in finished translations. True if anything changed."""

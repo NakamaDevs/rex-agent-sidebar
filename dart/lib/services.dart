@@ -114,13 +114,14 @@ abstract class Translator {
   /// Why it cannot translate, to show to the user.
   String problem = '';
 
-  /// Starts to translate the texts that are new.
-  void want(Iterable<String> texts) {
+  /// Starts to translate the texts that are new. True if there are some.
+  bool want(Iterable<String> texts) {
     final fresh = [
       for (final t in texts)
         if (!known.containsKey(t) && !failed.contains(t) && busy.add(t)) t
     ];
     if (fresh.isNotEmpty) start(fresh);
+    return fresh.isNotEmpty;
   }
 
   void start(List<String> texts);

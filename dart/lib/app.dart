@@ -48,6 +48,9 @@ class Language {
   String say(String text) => labels[code]?[text] ?? text;
 }
 
+/// How many of the last messages are translated.
+const _translated = 20;
+
 /// The name of a language, in that language.
 String nameOf(String code) => languages[code]?.$2 ?? code;
 
@@ -86,6 +89,12 @@ Future<void> runSidebar(String block, Config config,
   late Translator explained;
   var cache = <(Item, String), List<Row>>{};
 
+  /// Whether the translation of [item] is on its way.
+  bool waits(Item item) =>
+      language.on &&
+      !item.isTool &&
+      (item.kind == Kind.approval ? explained : translator).busy.contains(item.text);
+
   /// The item as it shows, translated if that is ready.
   Item shown(Item item) {
     final by = item.kind == Kind.approval ? explained : translator;
@@ -110,11 +119,12 @@ Future<void> runSidebar(String block, Config config,
     final old = cache, rows = <Row>[], first = <Item, int>{};
     cache = {};
     for (final item in items) {
-      final now = shown(item), key = (item, now.text + now.answer);
+      final now = shown(item), waiting = waits(item);
+      final key = (item, '${now.text}${now.answer}$waiting');
       first[item] = rows.length;
       rows.addAll(cache[key] = old[key] ??
           [
-            for (final line in renderer.render(now, columns).followedBy(['']))
+            for (final line in renderer.render(now, columns, waiting: waiting).followedBy(['']))
               for (final row in fold(line, wide)) (row, item)
           ]);
     }
@@ -167,38 +177,30 @@ Future<void> runSidebar(String block, Config config,
     return changed;
   }
 
-  /// Asks for the messages in view, the newest first, and a few above. On
-  /// this Mac it costs nothing, so there all the others come next.
-  void translate() {
-    if (!language.on) return;
-    final from = max(0, pager.top - pager.height);
-    final to = min(pager.rows.length, pager.top + pager.height);
-    final messages = <String>{}, requests = <String>{};
-    for (var i = to - 1; i >= from; i--) {
-        if (pager.rows[i].$2 case final item?
-            when !item.isTool && item.kind != Kind.note && item.text.trim().isNotEmpty) {
-          (item.kind == Kind.approval ? requests : messages).add(item.text);
-        }
-    }
-    if (config.translator != 'claude') {
-      for (final item in reader.shown.reversed) {
-        if (item.isTool || item.kind == Kind.note || item.text.trim().isEmpty) continue;
-        if (item.kind != Kind.approval) {
-          messages.add(item.text);
-        } else if (explained == translator) {
-          requests.add(item.text);
-        }
-      }
-    }
-    translator.want(messages);
-    explained.want(requests);
+  /// Asks for the last messages, the newest first. True if some are new.
+  bool translate() {
+    if (!language.on) return false;
+    final last = reader.shown.reversed
+        .where((i) => !i.isTool && i.kind != Kind.note && i.text.trim().isNotEmpty)
+        .take(_translated)
+        .toList();
+    Iterable<String> texts({required bool requests}) => [
+          for (final item in last)
+            if ((item.kind == Kind.approval) == requests) item.text
+        ];
+    return translator.want(texts(requests: false)) |
+        explained.want(texts(requests: true));
   }
 
   void update({bool fresh = false}) {
     final changed = bar();
     if (changed || fresh) refresh(fresh: fresh);
-    translate();
-    if (bar()) pager.draw();
+    final asked = translate(), noted = bar();
+    if (asked) {
+      refresh();
+    } else if (noted) {
+      pager.draw();
+    }
   }
 
   void ready() {

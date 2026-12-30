@@ -12,7 +12,7 @@ typedef Place = (int row, int column);
 
 final _piece = RegExp(
     '\x1B\\[[0-9;]*[mK]|\x1B\\]8;;[^\x1B]*\x1B\\\\|[^\x1B]+|\x1B');
-final _goesOn = RegExp('\x1B\\[90([01])m(?:\x1B\\[[0-9;]*[mK])*\$');
+final _goesOn = RegExp('\x1B\\[90([012])m(?:\x1B\\[[0-9;]*[mK])*\$');
 final _gutter = RegExp(r'^(\s*)[▌▎] ?'), _start = RegExp(r'^[\s▌▎]+');
 
 /// A cell of an icon or an image.
@@ -57,8 +57,8 @@ String selectedText(List<String> rows, int from, int to, int columns) {
     }
     margin = _indent(_plain(row));
     if (margin > columns ~/ 3) margin = 0;
-    if (how == '0') {
-      lines.last = '${lines.last.trimRight()} ${part.replaceFirst(_start, '')}';
+    if (how == '0' || how == '2') {
+      lines.last = '${lines.last.trimRight()}${how == '0' ? ' ' : ''}${part.replaceFirst(_start, '')}';
     } else {
       lines.add(part);
     }

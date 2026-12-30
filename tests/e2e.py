@@ -288,7 +288,8 @@ else:
 
 
 FAKE_APPLE = """#!%s
-import json, sys
+import json, sys, time
+time.sleep(1.5)
 for line in iter(sys.stdin.readline, ""):
     ask = json.loads(line)
     with open("%s/translated", "a") as f:
@@ -474,7 +475,9 @@ def replay(name, engine, keep):
         check("goes back to the original", until(
             lambda: "ES Bash" not in see() and "✗ Denied" in see()), see())
 
-        # On this Mac all messages are translated, also those out of view.
+        # Only the last 20 messages are translated.
+        for i in range(20):
+            agent.say("Filler %d" % i)
         whole = json.loads(config(folder))
         whole.update(translator="apple", helper=str(folder / "bin/translate"), explain=False)
         far = Session("e2e whole %s %s" % (name, engine), folder,
@@ -485,11 +488,18 @@ def replay(name, engine, keep):
             until(lambda: "Français" in far.screen(far.first))
             far.click(far.first, "English")
             log = lambda: (folder / "translated").read_text() if (folder / "translated").exists() else ""
-            check("translates the whole conversation", until(
-                lambda: "en Please find the green lamp" in log() and "en Found it" in log(), 6), log())
-            far.send(far.first, "g")
-            check("your messages too", until(
-                lambda: "EN Please find the green lamp" in far.screen(far.first)), far.screen(far.first))
+            check("shows what is being translated", until(
+                lambda: "Filler 19" in far.screen(far.first)
+                and "translating…" in far.screen(far.first)), far.screen(far.first))
+            check("shows the translation", until(
+                lambda: "EN Filler 19" in far.screen(far.first)
+                and "ranslating" not in far.screen(far.first)), far.screen(far.first))
+            time.sleep(1)
+            check("translates the last 20 messages only", log().count("en ") == 20
+                  and "en Filler 0" in log(), log())
+            agent.user("A new one of mine")
+            check("translates a new message of yours", until(
+                lambda: "EN A new one of mine" in far.screen(far.first)), far.screen(far.first))
             far.click(far.first, "English")
             until(lambda: "✓ English" in far.screen(far.first))
             far.click(far.first, "Original")

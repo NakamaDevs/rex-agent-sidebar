@@ -15,7 +15,7 @@ A long agent session is mostly commands and output. The few lines meant for you,
 - **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
 - **Double-click anything to open it large**: messages, tool calls and images.
-- **Translate button.** It shows the whole conversation in one language, both your messages and those of the agent. The models of Apple do it on your Mac.
+- **Translate button.** It shows the last 20 messages in one language, both yours and those of the agent. The models of Apple do it on your Mac.
 
 It only reads. It never types into the agent's pane or answers a request for you.
 

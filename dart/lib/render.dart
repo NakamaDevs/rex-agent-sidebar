@@ -9,7 +9,7 @@ import 'services.dart' show agentName;
 import 'text.dart';
 
 final _question = RegExp(
-    '[\\p{L}\\p{N}_]["\'”’)*_»\\]]*\\?+(?=[\\s"\'”’)*_»\\],.;:!]|\$)',
+    '[\\p{L}\\p{N}_]["\'”’)*_»\\]]*\\?+(?=[\\s|？"\'”’)*_»\\],.;:!]|\$)',
     unicode: true);
 final _notProse = RegExp(r'`[^`]*`|\]\([^)]*\)|https?://\S+');
 final _code = RegExp(r'`([^`]+)`');
@@ -31,7 +31,7 @@ const _months = [
 ];
 
 /// Image IDs of the icons, by kind.
-const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69, Kind.queued: 70};
+const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69, Kind.queued: 70}, waitingAgent = 71;
 
 /// Answers to a request. Words of the user can follow the second one.
 const approved = '✓ Approved', denied = '✗ Denied';
@@ -47,6 +47,9 @@ class Renderer {
 
   /// Gives a word of the interface in the current language.
   final String Function(String) say;
+
+  /// Whether the message that it draws now still waits for its translation.
+  var _waiting = false;
 
   /// The color of a line that has a question, or no style.
   String _ask(String line) =>
@@ -286,19 +289,32 @@ class Renderer {
 
   /// One row of an icon, 4 cells wide, in the Kitty placeholder form. The
   /// color carries the image ID, and the accents carry the row and column.
-  static String _icon(Kind kind, int row) {
+  String _icon(Kind kind, int row) {
+    final id = !_waiting
+        ? iconIds[kind]
+        : kind == Kind.agent ? waitingAgent : iconIds[Kind.queued];
     const marks = ['\u0305', '\u030D', '\u030E', '\u0310'];
-    return '\x1B[38;5;${iconIds[kind]}m'
+    return '\x1B[38;5;${id}m'
         '${marks.map((m) => '\u{10EEEE}${marks[row]}$m').join()}$plainColor';
   }
 
   /// Puts an icon left of the time and the first line, and moves the text
   /// right of it.
-  static String _beside(Kind kind, String head, List<String> lines) => [
+  String _beside(Kind kind, String head, List<String> lines) => [
         '${_icon(kind, 0)} ${head.replaceFirst('  ', '').trimRight()}',
         '${_icon(kind, 1)} ${lines.first}',
         for (final line in lines.skip(1)) '   $line',
       ].join('\n');
+
+  /// The time of a message, and whether it waits for its translation.
+  String _head(Item item) {
+    final time = item.kind == Kind.queued
+        ? '$dim  ${say('queued')}$reset\n'
+        : _stamp(item.when);
+    return !_waiting
+        ? time
+        : '${time.trimRight()}$dim${time.isEmpty ? '  ' : ' · '}${say('translating…')}$reset\n';
+  }
 
   /// The local time, with the date if it is not today.
   static String _stamp(String? when) {
@@ -329,9 +345,12 @@ class Renderer {
     ];
   }
 
-  /// The lines of [item], without an empty line at the end.
-  List<String> render(Item item, int columns) =>
-      _render(item, columns).split('\n');
+  /// The lines of [item], without an empty line at the end. While it is
+  /// [waiting] for its translation it looks quiet, as a queued message.
+  List<String> render(Item item, int columns, {bool waiting = false}) {
+    _waiting = waiting;
+    return _render(item, columns).split('\n');
+  }
 
   String _render(Item item, int columns) {
     if (item.kind == Kind.call) return _call(item);
@@ -350,10 +369,9 @@ class Renderer {
               lines.isNotEmpty ? '  $style' : icon ? style : '$yellow◷$reset $style',
               '  $style', columns));
         }
-        final label = '$dim  ${say('queued')}$reset';
         return icon
-            ? _beside(item.kind, label, [for (final line in lines) '$line$reset'])
-            : [label, for (final line in lines) '$line$reset'].join('\n');
+            ? _beside(item.kind, _head(item), [for (final line in lines) '$line$reset'])
+            : _head(item) + [for (final line in lines) '$line$reset'].join('\n');
       case Kind.you:
         var lines = <String>[];
         for (final line in text.split('\n')) {
@@ -363,8 +381,8 @@ class Renderer {
         lines = [for (final line in lines) '$dim$line$reset'];
         if (item.images.isNotEmpty) lines.add('  ${_imageLabel(item.images)}');
         return icon
-            ? _beside(item.kind, _stamp(item.when), lines)
-            : _stamp(item.when) + lines.join('\n');
+            ? _beside(item.kind, _head(item), lines)
+            : _head(item) + lines.join('\n');
       case Kind.approval: // what the agent asks to run, in plain words
         final cut = text.indexOf('\n');
         final head = cut < 0 ? text : text.substring(0, cut);
@@ -380,14 +398,22 @@ class Renderer {
             if (rest.isNotEmpty) '',
             ..._answer(item, columns - 2),
           ],
+          if (_waiting) '$dim${say('translating…')}$reset',
         ].map((line) => '$yellow▌ $reset$line').join('\n');
       default:
-        final lines = markdown(text, columns);
+        var lines = markdown(text, columns);
         // The icon or a dot takes the place of the first margin.
         if (lines[0].startsWith('  ')) lines[0] = lines[0].substring(2);
+        if (_waiting) {
+          const quiet = '$dim$italic';
+          lines = [
+            for (final line in lines)
+              '$quiet${line.replaceAll(reset, '$reset$quiet')}$reset'
+          ];
+        }
         final shown = icon
-            ? _beside(item.kind, _stamp(item.when), lines)
-            : '${_stamp(item.when)}● ${lines.join('\n')}';
+            ? _beside(item.kind, _head(item), lines)
+            : '${_head(item)}● ${lines.join('\n')}';
         return item.striped ? _stripe(shown) : shown;
     }
   }

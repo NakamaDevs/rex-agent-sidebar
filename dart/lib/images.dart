@@ -55,8 +55,9 @@ Map<Kind, String> loadIcons(Config config) {
       final file = File(path);
       if (path.startsWith('/') && path.lastIndexOf('/') == 0 || !file.existsSync()) continue;
       final bytes = file.readAsBytesSync();
-      icons[kind] = load(iconIds[kind]!,
-          kind == Kind.queued ? queuedIcon(bytes) ?? bytes : bytes, 4, 2);
+      final quiet = kind == Kind.call ? bytes : queuedIcon(bytes) ?? bytes;
+      icons[kind] = load(iconIds[kind]!, kind == Kind.queued ? quiet : bytes, 4, 2);
+      if (kind == Kind.agent) icons[kind] = '${icons[kind]}${load(waitingAgent, quiet, 4, 2)}';
       break;
     }
   }

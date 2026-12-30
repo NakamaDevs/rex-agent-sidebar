@@ -6,12 +6,13 @@ import subprocess
 import sys
 import unicodedata
 
-# At the end of a row that goes on in the next one, after a space or in the
-# middle of a word. Terminals ignore them.
-AT_SPACE, IN_WORD = "\033[900m", "\033[901m"
+# At the end of a row that goes on in the next one: after a space, in the
+# middle of a word, or between two characters that need no space. Terminals
+# ignore them.
+AT_SPACE, IN_WORD, NO_SPACE = "\033[900m", "\033[901m", "\033[902m"
 
 PIECE = re.compile(r"\033\[[0-9;]*[mK]|\033\]8;;[^\033]*\033\\|[^\033]+|\033")
-GOES_ON = re.compile(r"\033\[90([01])m(?:\033\[[0-9;]*[mK])*$")
+GOES_ON = re.compile(r"\033\[90([012])m(?:\033\[[0-9;]*[mK])*$")
 PICTURE = "\U0010eeee"  # a cell of an icon or an image
 
 
@@ -57,8 +58,8 @@ def selected_text(rows, first, last, columns):
             continue
         margin = indent(plain(row))
         margin = margin if margin <= columns // 3 else 0
-        if how == "0":
-            lines[-1] = lines[-1].rstrip() + " " + re.sub(r"^[\s▌▎]+", "", part)
+        if how in ("0", "2"):
+            lines[-1] = lines[-1].rstrip() + (" " if how == "0" else "") + re.sub(r"^[\s▌▎]+", "", part)
         else:
             lines.append(part)
     lines = [re.sub(r"^(\s*)[▌▎] ?", r"\1", line).rstrip() for line in lines]

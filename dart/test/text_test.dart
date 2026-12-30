@@ -1,6 +1,7 @@
 import 'package:agent_sidebar/claude.dart';
 import 'package:agent_sidebar/item.dart';
 import 'package:agent_sidebar/render.dart';
+import 'package:agent_sidebar/selection.dart';
 import 'package:agent_sidebar/text.dart';
 import 'package:test/test.dart';
 
@@ -80,5 +81,24 @@ void main() {
   test('escape sequences in output cannot reach the terminal', () {
     final lines = show(Item(Kind.result, 'a\x1B]0;title\x07b\x1B[2Jc\x9Bd'));
     expect(lines.map(plain).join(), contains('abcd'));
+  });
+
+  test('Japanese wraps at the margin, and not before a closing mark', () {
+    const text = 'Rexは底をパネルの縁まで伸ばします。次に「背景」を直します。';
+    for (var columns = 14; columns < 40; columns++) {
+      final rows = wrap(text, '  - ', '    ', columns);
+      for (final row in rows) {
+        expect(width(row), lessThanOrEqualTo(columns));
+        expect(plain(row).trimLeft(), isNot(matches('^[。」]')));
+      }
+      expect(rows.skip(1).map(plain), everyElement(startsWith('    ')));
+      expect(selectedText(rows, 0, columns, columns), '- $text');
+    }
+  });
+
+  test('fold keeps the background in the margin, and clears an icon', () {
+    expect(fold('  ${stripeColor}abcdefghijkl', 9)[1], startsWith('$stripeColor  '));
+    expect(plain(fold('\u{10EEEE}\u{10EEEE}\u{10EEEE}\u{10EEEE} ${'x' * 30}', 20)[1]),
+        startsWith('     x'));
   });
 }

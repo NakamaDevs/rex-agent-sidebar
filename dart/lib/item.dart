@@ -3,6 +3,9 @@ library;
 
 enum Kind { agent, you, approval, note, call, result }
 
+/// In place of the time of a message that the agent has not read yet.
+const queued = 'queued';
+
 class Item {
   Item(this.kind, this.text,
       {this.id, this.when, this.images = const [], this.striped = false,

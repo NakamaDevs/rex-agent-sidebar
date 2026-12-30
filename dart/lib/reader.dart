@@ -46,6 +46,9 @@ class Reader {
   final _messages = <(int, Item)>[], _tools = <(int, Item)>[];
   var _agent = Claude();
 
+  /// What waits until Claude reads it: messages, and notices that do not show.
+  final _queue = <Item>[];
+
   /// Reads the records when the agent is Codex.
   Codex? _codex;
 
@@ -75,8 +78,33 @@ class Reader {
         : withTools
             ? ([..._messages, ..._tools]..sort((a, b) => a.$1.compareTo(b.$1)))
             : _messages;
-    return [for (final (_, item) in rows) item];
+    return [
+      for (final (_, item) in rows) item,
+      if (!onlyTools)
+        for (final item in _queue)
+          if (item.kind == Kind.you) item
+    ];
   }
+
+  /// Follows the queue of Claude Code. True if it changed.
+  bool _onQueue(Json record) {
+    final text = record['content'];
+    switch (record['operation']) {
+      case 'enqueue':
+        final typed = text is String && text.trim().isNotEmpty && !_notice.hasMatch(text);
+        _queue.add(Item(typed ? Kind.you : Kind.note, '${text ?? ''}', when: queued));
+      case 'dequeue' when _queue.isNotEmpty:
+        _queue.removeAt(0);
+      case 'remove':
+        final at = _queue.indexWhere((item) => item.text == '${text ?? ''}');
+        if (at >= 0) _queue.removeAt(at);
+      case 'popAll': // back in the input, to edit
+        _queue.clear();
+    }
+    return true;
+  }
+
+  static final _notice = RegExp(r'^\s*<[a-z-]+[ >]');
 
   void _add(List<(int, Item)> to, Item item, int keep) {
     to.add((_number++, item));
@@ -114,6 +142,7 @@ class Reader {
     for (var length = _firstRead;; length *= 2) {
       _messages.clear();
       _tools.clear();
+      _queue.clear();
       _agent = Claude();
       _codex = codex ? Codex() : null;
       _count = 0;
@@ -155,10 +184,14 @@ class Reader {
             utf8.decode(Uint8List.sublistView(data, start, end),
                 allowMalformed: true));
         if (line is! Json) continue;
+        if (line['type'] == 'queue-operation') messages |= _onQueue(line);
         for (final record in _codex?.convert(line) ?? [line]) {
           if (record['type'] == 'denied') messages |= _refuse(record['timestamp']);
           for (final item in _agent.messages(record)) {
             if (item.kind == Kind.agent) _count++;
+            if (item.kind == Kind.you) {
+              _queue.removeWhere((q) => q.kind == Kind.you && q.text.trim() == item.text.trim());
+            }
             final striped = item.kind == Kind.agent && _count.isEven;
             _add(_messages, item.copy(striped: striped), keepMessages);
             messages = true;

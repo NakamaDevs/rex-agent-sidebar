@@ -182,6 +182,10 @@ class ClaudeAgent(Agent):
         self.write({"type": "attachment", "isSidechain": False, "attachment": {
             "type": "queued_command", "prompt": text, "origin": {"kind": kind}}})
 
+    def queue(self, operation, text=None):
+        self.write({"type": "queue-operation", "operation": operation,
+                    **({} if text is None else {"content": text})})
+
     def say(self, text):
         self.write({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
 
@@ -343,6 +347,25 @@ def replay(name, engine, keep):
         agent.queued("Also clean the red cup")
         check("adds a message sent while it works", shows("the red cup"), see())
         if name == "claude":
+            agent.queue("enqueue", "<task-notification>hidden</task-notification>")
+            agent.queue("enqueue", "Then water the fern")
+            agent.queue("enqueue", "And feed the cat")
+            check("shows queued messages", shows("Then water the fern", "And feed the cat")
+                  and see().count("◷ Queued") == 2 and "hidden" not in see(), see())
+            agent.queue("remove", "Then water the fern")
+            agent.queued("Then water the fern")
+            check("a message that was read is not queued", until(
+                lambda: see().count("◷ Queued") == 1 and see().count("water the fern") == 1), see())
+            agent.queue("dequeue")
+            agent.queue("dequeue")
+            agent.user("And feed the cat")
+            check("nor one that starts a turn", until(
+                lambda: "Queued" not in see() and see().count("feed the cat") == 1), see())
+            agent.queue("enqueue", "Never mind this")
+            shows("Never mind this")
+            agent.queue("popAll", "Never mind this")
+            check("nor one that goes back to the input", until(
+                lambda: "Never mind" not in see()), see())
             agent.queued("<notice>machine-made</notice>", "task-notification")
             agent.say("After the notice.")
             check("skips notices nobody typed",

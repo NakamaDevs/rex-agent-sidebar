@@ -11,6 +11,7 @@ It works the same with Codex:
 A long agent session is mostly commands and output. The few lines meant for you, such as a question or a result, scroll away between them. This plugin puts those lines in their own pane:
 
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
+- **Your queued messages.** With Claude Code, a message that it has not read yet shows as queued.
 - **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
 - **Double-click anything to open it large**: messages, tool calls and images.

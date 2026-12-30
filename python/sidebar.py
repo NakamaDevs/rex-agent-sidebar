@@ -36,6 +36,9 @@ MAX_LINES = 1000    # lines shown for one tool input or output
 ANSI = re.compile(r"\033\[[0-?]*[ -/]*[@-~]|\033\][^\007\033]*(?:\007|\033\\)")
 TOKEN = re.compile(r"\033\[[0-9;]*m|\033\]8;;[^\033]*\033\\|\s+|[^\s\033]+")
 # Icons by message kind: Kitty image ID and file.
+# In place of the time of a message that the agent has not read yet.
+QUEUED = "queued"
+NOTICE = re.compile(r"\s*<[a-z-]+[ >]")
 ICONS = {"claude": (67, "agent.png"), "you": (68, "you.png"),
          "call": (69, "tool.png")}
 LINK_END = "\033]8;;\033\\"
@@ -296,6 +299,8 @@ def beside_icon(kind, when, lines):
 
 def stamp(when):
     """The local time of a transcript timestamp, with the date if not today."""
+    if when == QUEUED:
+        return YELLOW + "  " + say("◷ Queued") + RESET + "\n"
     try:
         at = datetime.fromisoformat(when.replace("Z", "+00:00")).astimezone()
     except (AttributeError, ValueError):
@@ -510,6 +515,9 @@ class Reader:
         self.texts = {}    # the text of the requests that came before their call
         self.seen = None   # the last request, and its call
         self.note = ""     # what the bottom row says while Claude waits
+        # What waits until Claude reads it: messages, and notices that do
+        # not show.
+        self.queue = []
 
     @property
     def shown(self):
@@ -520,7 +528,24 @@ class Reader:
             rows = sorted(self.talk + self.work, key=lambda row: row[0])
         else:
             rows = self.talk
-        return [item for _, item in rows]
+        waiting = [] if self.only_tools else [i for i in self.queue if i[0] == "you"]
+        return [item for _, item in rows] + waiting
+
+    def on_queue(self, record):
+        """Follow the queue of Claude Code. True if it changed."""
+        text, does = record.get("content") or "", record.get("operation")
+        if does == "enqueue":
+            typed = text.strip() and not NOTICE.match(text)
+            self.queue.append(("you" if typed else "note", (text, QUEUED, [])))
+        elif does == "dequeue":
+            del self.queue[:1]
+        elif does == "remove":
+            at = next((i for i, item in enumerate(self.queue) if item[1][0] == text), None)
+            if at is not None:
+                del self.queue[at]
+        elif does == "popAll":  # back in the input, to edit
+            self.queue.clear()
+        return True
 
     def add(self, to, item):
         self.number += 1
@@ -570,7 +595,7 @@ class Reader:
         self.before = {}
         self.tail, self.talk, self.work, self.count = b"", [], [], 0
         self.pending, self.requests, self.left = {}, {}, {}
-        self.texts, self.seen = {}, None
+        self.texts, self.seen, self.queue = {}, None, []
 
     def read_new(self):
         """Read what Claude added. True if the view has something new."""
@@ -582,6 +607,8 @@ class Reader:
         for line in lines:
             try:
                 record = json.loads(line)
+                if record.get("type") == "queue-operation":
+                    talk |= self.on_queue(record)
                 for record in self.codex.convert(record) if self.codex else [record]:
                     if record.get("type") == "denied":
                         talk |= self.refuse(record.get("timestamp"))
@@ -592,6 +619,9 @@ class Reader:
                             self.count += 1
                             if self.count % 2 == 0:
                                 kind = "claude striped"
+                        if kind == "you":
+                            self.queue = [i for i in self.queue if i[0] != "you"
+                                          or i[1][0].strip() != text[0].strip()]
                         self.add(self.talk, (kind, text))
                         talk = True
                     for item in tool_records(record, self.names):

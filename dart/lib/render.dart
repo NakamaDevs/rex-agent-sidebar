@@ -293,14 +293,15 @@ class Renderer {
 
   /// Puts an icon left of the time and the first line, and moves the text
   /// right of it.
-  static String _beside(Kind kind, String? when, List<String> lines) => [
+  String _beside(Kind kind, String? when, List<String> lines) => [
         '${_icon(kind, 0)} ${_stamp(when).replaceFirst('  ', '').trimRight()}',
         '${_icon(kind, 1)} ${lines.first}',
         for (final line in lines.skip(1)) '   $line',
       ].join('\n');
 
   /// The local time, with the date if it is not today.
-  static String _stamp(String? when) {
+  String _stamp(String? when) {
+    if (when == queued) return '$yellow  ${say('◷ Queued')}$reset\n';
     final at = DateTime.tryParse(when ?? '')?.toLocal();
     if (at == null) return '';
     String two(int n) => '$n'.padLeft(2, '0');

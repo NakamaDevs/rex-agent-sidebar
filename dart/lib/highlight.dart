@@ -71,7 +71,9 @@ String colored(String text, String? language) {
   }
   final List<Node> nodes;
   try {
-    nodes = highlight.parse(text, language: _aliases[language] ?? language).nodes ?? [];
+    nodes =
+        highlight.parse(text, language: _aliases[language] ?? language).nodes ??
+            [];
   } catch (_) {
     return text; // a language it does not know, or text it cannot read
   }
@@ -179,8 +181,9 @@ String? ofOutput(String name, Object? args, String text) {
 
 /// The language of a tool argument that holds code, or null.
 String? ofInput(String name, String key) => switch (key) {
-      'code' || 'script' || 'text'
-          when RegExp('figma|javascript|Workflow').hasMatch(name) =>
+      'code' ||
+      'script' ||
+      'text' when RegExp('figma|javascript|Workflow').hasMatch(name) =>
         'javascript',
       'code' => 'python',
       'sql' => 'sql',

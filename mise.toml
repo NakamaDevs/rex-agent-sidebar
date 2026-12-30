@@ -1,0 +1,5 @@
+# The versions that this project is developed with. "mise install" gets them.
+[tools]
+flutter = "3.41.9"  # for its Dart SDK, 3.11.5
+gitleaks = "8.30.1"
+shellcheck = "0.11.0"

@@ -24,16 +24,23 @@ List<(String, String)> editorFiles(List<Item> parts) {
           : (item.failed ? 'error.txt' : 'output.txt', clean(item.text)));
     } else if (args['command'] is String) {
       final about = oneLine('${args['description'] ?? ''}');
-      files.add(('command.sh', '${about.isEmpty ? '' : '# $about\n'}${args['command']}'));
+      files.add((
+        'command.sh',
+        '${about.isEmpty ? '' : '# $about\n'}${args['command']}'
+      ));
     } else if (args['old_string'] is String) {
       String marked(String mark, Object? text) =>
           '${text ?? ''}'.split('\n').map((line) => '$mark$line').join('\n');
-      files.add(('change.diff', '--- $path\n+++ $path\n@@ @@\n'
-          '${marked('-', args['old_string'])}\n${marked('+', args['new_string'])}'));
+      files.add((
+        'change.diff',
+        '--- $path\n+++ $path\n@@ @@\n'
+            '${marked('-', args['old_string'])}\n${marked('+', args['new_string'])}'
+      ));
     } else if (args['content'] is String && base.isNotEmpty) {
       files.add((base, '${args['content']}'));
     } else {
-      files.add(('input.json', const JsonEncoder.withIndent('  ').convert(args)));
+      files.add(
+          ('input.json', const JsonEncoder.withIndent('  ').convert(args)));
     }
   }
   return files;
@@ -41,20 +48,31 @@ List<(String, String)> editorFiles(List<Item> parts) {
 
 /// The command that opens [files] to read, one above the other. In Nvim, the
 /// script [view] then arranges them.
-List<String> editorCommand(String editor, List<String> files, {String view = ''}) {
+List<String> editorCommand(String editor, List<String> files,
+    {String view = ''}) {
   final words = editor.split(' ').where((w) => w.isNotEmpty).toList();
   final program = words.first.split('/').last;
   return [
     ...words,
     // Read only, with no swap file or history.
-    if (const {'nvim', 'vim'}.contains(program)) ...['-R', '-n', '-i', 'NONE', '-o'],
-    if (program == 'nvim' && view.isNotEmpty) ...['-c', 'lua dofile([[$view]])'],
+    if (const {'nvim', 'vim'}.contains(program)) ...[
+      '-R',
+      '-n',
+      '-i',
+      'NONE',
+      '-o'
+    ],
+    if (program == 'nvim' && view.isNotEmpty) ...[
+      '-c',
+      'lua dofile([[$view]])'
+    ],
     ...files,
   ];
 }
 
 /// Shows the parts in the editor until it closes. False if it did not start.
-Future<bool> openInEditor(String editor, List<Item> parts, {String view = ''}) async {
+Future<bool> openInEditor(String editor, List<Item> parts,
+    {String view = ''}) async {
   final folder = await Directory.systemTemp.createTemp('agent-sidebar-');
   void remove() {
     if (folder.existsSync()) folder.deleteSync(recursive: true);

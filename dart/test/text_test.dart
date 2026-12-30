@@ -21,9 +21,15 @@ void main() {
   });
 
   test('keys look like code, but code stays as it is', () {
-    expect(withKeys('Press <kbd>q</kbd><kbd>q</kbd> <kbd>q</kbd> or <kbd>Esc</kbd>.'),
+    expect(
+        withKeys(
+            'Press <kbd>q</kbd><kbd>q</kbd> <kbd>q</kbd> or <kbd>Esc</kbd>.'),
         'Press `q q q` or `Esc`.');
-    for (final code in ['Write `<kbd>q</kbd>`.', '```html\n<kbd>q</kbd>\n```', 'a < b']) {
+    for (final code in [
+      'Write `<kbd>q</kbd>`.',
+      '```html\n<kbd>q</kbd>\n```',
+      'a < b'
+    ]) {
       expect(withKeys(code), code);
     }
   });
@@ -62,7 +68,12 @@ void main() {
       'type': 'assistant',
       'message': {
         'content': [
-          {'type': 'tool_use', 'id': 'a', 'name': 'Bash', 'input': {'command': 'x'}}
+          {
+            'type': 'tool_use',
+            'id': 'a',
+            'name': 'Bash',
+            'input': {'command': 'x'}
+          }
         ]
       }
     }).toList();
@@ -73,7 +84,9 @@ void main() {
       'message': {
         'content': [
           {
-            'type': 'tool_result', 'tool_use_id': 'a', 'is_error': true,
+            'type': 'tool_result',
+            'tool_use_id': 'a',
+            'is_error': true,
             'content': "The user doesn't want to proceed with this tool use. "
                 'To tell you how to proceed, the user said:\nuse main',
           }
@@ -105,8 +118,11 @@ void main() {
   });
 
   test('fold keeps the background in the margin, and clears an icon', () {
-    expect(fold('  ${stripeColor}abcdefghijkl', 9)[1], startsWith('$stripeColor  '));
-    expect(plain(fold('\u{10EEEE}\u{10EEEE}\u{10EEEE}\u{10EEEE} ${'x' * 30}', 20)[1]),
+    expect(fold('  ${stripeColor}abcdefghijkl', 9)[1],
+        startsWith('$stripeColor  '));
+    expect(
+        plain(fold(
+            '\u{10EEEE}\u{10EEEE}\u{10EEEE}\u{10EEEE} ${'x' * 30}', 20)[1]),
         startsWith('     x'));
   });
 }

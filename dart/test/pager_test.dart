@@ -11,7 +11,8 @@ void main() {
   final one = Item(Kind.agent, 'one'), two = Item(Kind.agent, 'two');
 
   setUp(() {
-    pager = Pager(copy: (_) async => true)..rows = [('one', one), ('two', two), ('', null)];
+    pager = Pager(copy: (_) async => true)
+      ..rows = [('one', one), ('two', two), ('', null)];
     events = [];
     pager.events.listen(events.add);
   });
@@ -21,7 +22,10 @@ void main() {
       pager.feed(s);
       await Future<void>.delayed(Duration(milliseconds: pause));
     }
-    return [for (final e in events) if (e is Open) e.item];
+    return [
+      for (final e in events)
+        if (e is Open) e.item
+    ];
   }
 
   test('one click opens nothing',
@@ -30,8 +34,10 @@ void main() {
       () async => expect(await opened([click(1), click(1)]), [one]));
   test('a triple click opens it once',
       () async => expect(await opened([click(1), click(1), click(1)]), [one]));
-  test('two slow clicks open nothing',
-      () async => expect(await opened([click(1), click(1)], pause: 600), isEmpty));
+  test(
+      'two slow clicks open nothing',
+      () async =>
+          expect(await opened([click(1), click(1)], pause: 600), isEmpty));
   test('clicks on two items open nothing',
       () async => expect(await opened([click(1), click(2)]), isEmpty));
   test('only q three times in a row closes', () async {

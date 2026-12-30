@@ -40,7 +40,9 @@ class Composer {
   int _before(int at) {
     if (at == 0) return 0;
     at--;
-    while (at > 0 && (runeWidth(_text[at]) == 0 && _text[at] != 10 || _text[at - 1] == 0x200D)) {
+    while (at > 0 &&
+        (runeWidth(_text[at]) == 0 && _text[at] != 10 ||
+            _text[at - 1] == 0x200D)) {
       at--;
     }
     return at;
@@ -91,11 +93,13 @@ class Composer {
   static const _keys = {
     '\x1B[D': 'left', '\x1BOD': 'left', '\x02': 'left', //
     '\x1B[C': 'right', '\x1BOC': 'right', '\x06': 'right', //
-    '\x1Bb': 'word left', '\x1B[1;3D': 'word left', '\x1Bf': 'word right', '\x1B[1;3C': 'word right', //
+    '\x1Bb': 'word left', '\x1B[1;3D': 'word left', '\x1Bf': 'word right',
+    '\x1B[1;3C': 'word right', //
     '\x1B[H': 'start', '\x1BOH': 'start', '\x01': 'start', //
     '\x1B[F': 'end', '\x1BOF': 'end', '\x05': 'end', //
     '\x7F': 'back', '\b': 'back', '\x1B[3~': 'delete', '\x04': 'delete', //
-    '\x1B\x7F': 'back word', '\x17': 'back word', '\x15': 'back line', '\x0B': 'cut', //
+    '\x1B\x7F': 'back word', '\x17': 'back word', '\x15': 'back line',
+    '\x0B': 'cut', //
     '\x1B\r': 'new line', '\x1B\n': 'new line', '\x1B[13;2u': 'new line', //
     // A terminal can give Enter as either one.
     '\r': 'send', '\n': 'send', //
@@ -108,27 +112,47 @@ class Composer {
     final key = _keys.keys.where(input.startsWith).firstOrNull;
     if (key != null) {
       switch (_keys[key]) {
-        case 'left': _at = _before(_at);
-        case 'right': _at = _after(_at);
-        case 'word left': _at = _wordBefore();
-        case 'word right': _at = _wordAfter();
-        case 'start': _at = _lineStart;
-        case 'end': _at = _lineEnd;
-        case 'back': _delete(_before(_at), _at);
-        case 'delete': _text.removeRange(_at, _after(_at));
-        case 'back word': _delete(_wordBefore(), _at);
-        case 'back line': _delete(_lineStart, _at);
-        case 'cut': _text.removeRange(_at, _lineEnd);
-        case 'new line': insert('\n');
-        case 'send': return (1, text.trim().isNotEmpty);
+        case 'left':
+          _at = _before(_at);
+        case 'right':
+          _at = _after(_at);
+        case 'word left':
+          _at = _wordBefore();
+        case 'word right':
+          _at = _wordAfter();
+        case 'start':
+          _at = _lineStart;
+        case 'end':
+          _at = _lineEnd;
+        case 'back':
+          _delete(_before(_at), _at);
+        case 'delete':
+          _text.removeRange(_at, _after(_at));
+        case 'back word':
+          _delete(_wordBefore(), _at);
+        case 'back line':
+          _delete(_lineStart, _at);
+        case 'cut':
+          _text.removeRange(_at, _lineEnd);
+        case 'new line':
+          insert('\n');
+        case 'send':
+          return (1, text.trim().isNotEmpty);
       }
       return (key.length, false);
     }
     final first = input.codeUnitAt(0);
     if (first == 27) return (0, false);
-    final size = first < 0xC0 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+    final size = first < 0xC0
+        ? 1
+        : first < 0xE0
+            ? 2
+            : first < 0xF0
+                ? 3
+                : 4;
     if (input.length < size) return (0, false);
-    insert(utf8.decode(latin1.encode(input.substring(0, size)), allowMalformed: true));
+    insert(utf8.decode(latin1.encode(input.substring(0, size)),
+        allowMalformed: true));
     return (size, false);
   }
 
@@ -140,7 +164,9 @@ class Composer {
     if (_text.isEmpty) {
       final shown = active ? activeHint : hint;
       final cut = fold(shown, max(1, columns - 4)).first;
-      return ['$start${active ? '\x1B[7m \x1B[27m' : ''}$dim$cut$_back\x1B[K$reset'];
+      return [
+        '$start${active ? '\x1B[7m \x1B[27m' : ''}$dim$cut$_back\x1B[K$reset'
+      ];
     }
     final rows = <StringBuffer>[StringBuffer()];
     var used = 0, row = 0;

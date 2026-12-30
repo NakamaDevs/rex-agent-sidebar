@@ -126,7 +126,7 @@ require("rex-agent-sidebar").setup{
   write = true,           -- write to the agent and answer its requests in the sidebar
   editor = "",            -- opens a tool call on a double click, such as "nvim". Empty for a pop-up
   icons = "",             -- a folder with your own agent.png, codex.png, you.png, tool.png
-  engine = "dart",        -- "dart", or "dart-source" to run the source code
+  engine = "",            -- "dart" (compiled), "dart-source", or empty to choose by itself
 }
 ```
 
@@ -136,7 +136,7 @@ Apple's translator needs macOS 26 or later, and the language in **System Setting
 
 ### Run the source code
 
-The sidebar is a compiled Dart program and needs nothing else. To change it, use a clone of the repository and `engine = "dart-source"`, which runs the code with your own Dart SDK. Run `dart pub get` in `dart/` first.
+A release has the compiled program, which needs nothing else. A clone of the repository runs its source code with your own Dart SDK instead, so that a change shows as soon as you open the sidebar again. See [Develop](#develop).
 
 Up to version 0.5 there was a Python version too. `engine = "python"` now starts the Dart one.
 
@@ -183,28 +183,41 @@ rex config reload
 
 ## Other agents
 
-Only Claude Code works today. Codex is next. Everything that knows Claude's format is in [`dart/lib/claude.dart`](dart/lib/claude.dart), so another agent is mostly another file like it. Rex also has to know the agent's session, and it does not report that for Codex yet.
+It works with Claude Code and Codex. What knows the format of each one is in [`dart/lib/claude.dart`](dart/lib/claude.dart) and [`dart/lib/codex.dart`](dart/lib/codex.dart), so another agent is mostly another file like them.
 
-## Build it yourself
+## Develop
 
-```sh
-git clone https://github.com/NakamaDevs/rex-agent-sidebar ~/.config/rex/rex-agent-sidebar
-~/.config/rex/rex-agent-sidebar/scripts/build.sh
-```
-
-This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart test` in `dart/`, and those of the Nvim view with `nvim --clean --headless -i NONE -l tests/view.lua`.
-
-## Tests
+Clone the repository, build it once for the translator, and turn on the check before each commit:
 
 ```sh
+git clone https://github.com/NakamaDevs/rex-agent-sidebar
+cd rex-agent-sidebar
+mise install   # Dart, gitleaks and shellcheck. Or install them yourself
 scripts/build.sh
-(cd dart && dart test)   # the parts
-tests/setup.sh           # the setup command
-tests/e2e.py             # the sidebar in Rex, with a scripted agent
-tests/e2e.py live        # the same with real Claude Code and Codex
+git config core.hooksPath .githooks
 ```
 
-The end-to-end tests run with both agents, and need Python 3.9 or later. They open Rex sessions, click in them, and close them at the end. `live` uses your Claude and Codex accounts.
+This needs Xcode too. In Rex's `init.lua`, load the clone in place of the release:
+
+```lua
+dofile("/path/to/rex-agent-sidebar/init.lua").setup{
+  -- Only to attach a debugger. It lets any program on this Mac in.
+  dart = { "dart", "--enable-vm-service=8181", "--disable-service-auth-codes" },
+}
+```
+
+A clone runs the source code. After a change, close the sidebar and open it again. To debug, attach your editor to `http://127.0.0.1:8181`. Only one sidebar at a time can use that port. If `dart` needs a version manager, give the whole command, such as `dart = { "mise", "x", "flutter@3.41.9", "--", "dart" }`. To try the compiled program, run `scripts/build.sh` and set `engine = "dart"`.
+
+| Check | What it does |
+| --- | --- |
+| `scripts/check.sh` | Looks for secrets with gitleaks, and checks the format and the code. The commit hook and CI run it |
+| `dart test`, in `dart/` | Tests the parts |
+| `dart run tool/e2e.dart`, in `dart/` | Tests the compiled sidebar in Rex, with a scripted agent. Add `--source` to test the source code |
+| `dart run tool/e2e.dart live`, in `dart/` | The same with real Claude Code and Codex, which uses your accounts |
+| `tests/setup.sh` | Tests the setup command |
+| `nvim --clean --headless -i NONE -l tests/view.lua` | Tests the Nvim view |
+
+The tests in Rex open sessions, click in them, and close them at the end.
 
 ## License
 

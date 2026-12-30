@@ -22,10 +22,15 @@ void main() {
   });
 
   test('reads an image that the user sent while Claude worked', () {
-    final item = Claude().messages(queued([
-      {'type': 'text', 'text': 'Like this'},
-      {'type': 'image', 'source': {'type': 'base64', 'data': 'AAAA'}},
-    ], 'human')).single;
+    final item = Claude()
+        .messages(queued([
+          {'type': 'text', 'text': 'Like this'},
+          {
+            'type': 'image',
+            'source': {'type': 'base64', 'data': 'AAAA'}
+          },
+        ], 'human'))
+        .single;
     expect(item.text, 'Like this');
     expect(item.images, ['AAAA']);
   });

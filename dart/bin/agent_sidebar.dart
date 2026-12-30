@@ -21,7 +21,9 @@ Future<void> main(List<String> arguments) async {
   final config = Config(at < 0 || at + 1 >= args.length
       ? {}
       : jsonDecode(args[at + 1]) as Map<String, dynamic>);
-  if (at >= 0) args.removeRange(at, args.length < at + 2 ? args.length : at + 2);
+  if (at >= 0) {
+    args.removeRange(at, args.length < at + 2 ? args.length : at + 2);
+  }
   switch (args) {
     case ['sidebar', final block, final view]:
       await runSidebar(block, config, onlyTools: view == 'tools');

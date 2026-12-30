@@ -10,16 +10,18 @@ import 'text.dart';
 /// A place in the rows: row and column, both from 0.
 typedef Place = (int row, int column);
 
-final _piece = RegExp(
-    '\x1B\\[[0-9;]*[mK]|\x1B\\]8;;[^\x1B]*\x1B\\\\|[^\x1B]+|\x1B');
+final _piece =
+    RegExp('\x1B\\[[0-9;]*[mK]|\x1B\\]8;;[^\x1B]*\x1B\\\\|[^\x1B]+|\x1B');
 final _goesOn = RegExp('\x1B\\[90([012])m(?:\x1B\\[[0-9;]*[mK])*\$');
 final _gutter = RegExp(r'^(\s*)[▌▎] ?'), _start = RegExp(r'^[\s▌▎]+');
 
 /// A cell of an icon or an image.
 const _picture = 0x10EEEE;
 
-String _plain(String row) =>
-    [for (final m in _piece.allMatches(row)) if (!m[0]!.startsWith('\x1B')) m[0]].join();
+String _plain(String row) => [
+      for (final m in _piece.allMatches(row))
+        if (!m[0]!.startsWith('\x1B')) m[0]
+    ].join();
 
 /// The part of a row between two columns, with spaces in place of icons.
 String _slice(String row, int from, int to) {
@@ -48,7 +50,8 @@ String selectedText(List<String> rows, int from, int to, int columns) {
   var margin = 0;
   String? before;
   for (final (i, row) in rows.indexed) {
-    final part = _slice(row, i == 0 ? from : 0, i == rows.length - 1 ? to : 1 << 30);
+    final part =
+        _slice(row, i == 0 ? from : 0, i == rows.length - 1 ? to : 1 << 30);
     final how = before == null ? null : _goesOn.firstMatch(before)?[1];
     before = row;
     if (how == '1') {
@@ -58,7 +61,8 @@ String selectedText(List<String> rows, int from, int to, int columns) {
     margin = _indent(_plain(row));
     if (margin > columns ~/ 3) margin = 0;
     if (how == '0' || how == '2') {
-      lines.last = '${lines.last.trimRight()}${how == '0' ? ' ' : ''}${part.replaceFirst(_start, '')}';
+      lines.last =
+          '${lines.last.trimRight()}${how == '0' ? ' ' : ''}${part.replaceFirst(_start, '')}';
     } else {
       lines.add(part);
     }
@@ -99,7 +103,8 @@ String marked(String row, int from, int to) {
       final w = runeWidth(rune);
       if (w > 0) {
         text = text || rune != 32 && rune != _picture;
-        final now = text && rune != _picture && column + w > from && column <= to;
+        final now =
+            text && rune != _picture && column + w > from && column <= to;
         if (now != on) out.write(now ? '\x1B[7m' : '\x1B[27m');
         on = now;
       }

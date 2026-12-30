@@ -1,0 +1,22 @@
+# Secrets that must not get into this public repository.
+title = "rex-agent-sidebar"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "home-folder"
+description = "The home folder of a person, which shows an account name"
+regex = '''/(?:Users|home)/([a-z][a-z0-9._-]+)/'''
+secretGroup = 1
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = ['''/(?:Users|home)/(?:me|you|user|name|someone|demo|test|a|x|runner)/''']
+
+[[rules]]
+id = "email"
+description = "An email address"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|net|org|dev|io|me|mx)\b'''
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = ['''noreply''', '''@example\.''']

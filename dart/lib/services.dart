@@ -145,7 +145,8 @@ abstract class Translator {
 
   void stop() => busy.clear();
 
-  factory Translator.of(Config config, String language, void Function() changed) =>
+  factory Translator.of(
+          Config config, String language, void Function() changed) =>
       config.translator == 'claude'
           ? ClaudeTranslator(config, language, changed)
           : AppleTranslator(config, language, changed);

@@ -15,7 +15,9 @@ final _notProse = RegExp(r'`[^`]*`|\]\([^)]*\)|https?://\S+');
 final _code = RegExp(r'`([^`]+)`');
 final _link = RegExp(r'\[([^\]]+)\]\((https?://[^)\s]+)\)');
 final _strong = RegExp(r'\*\*(.+?)\*\*');
-final _emphasis = RegExp(r'(?<![\p{L}\p{N}_*])\*([^*\s][^*]*)\*(?![\p{L}\p{N}_*])', unicode: true);
+final _emphasis = RegExp(
+    r'(?<![\p{L}\p{N}_*])\*([^*\s][^*]*)\*(?![\p{L}\p{N}_*])',
+    unicode: true);
 final _held = RegExp('\x00(\\d+)\x00');
 final _heading = RegExp(r'^#{1,6}\s+(.*)', dotAll: true);
 final _quote = RegExp(r'^\s*>\s?(.*)', dotAll: true);
@@ -31,7 +33,8 @@ const _months = [
 ];
 
 /// Image IDs of the icons, by kind.
-const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69, Kind.queued: 70}, waitingAgent = 71;
+const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69, Kind.queued: 70},
+    waitingAgent = 71;
 
 /// Answers to a request. Words of the user can follow the second one.
 const approved = '✓ Approved', denied = '✗ Denied';
@@ -90,8 +93,7 @@ class Renderer {
 
   List<String> _table(List<String> rows, int columns) {
     final raw = [
-      for (final r in rows)
-        [for (final c in _trimBars(r).split('|')) c.trim()]
+      for (final r in rows) [for (final c in _trimBars(r).split('|')) c.trim()]
     ].where((r) => !r.every(_rule.hasMatch)).toList();
     if (raw.isEmpty) return [];
     final n = raw.map((r) => r.length).reduce((a, b) => a > b ? a : b);
@@ -109,7 +111,9 @@ class Renderer {
     if (wide.reduce((a, b) => a + b) + 3 * (n - 1) + 2 <= columns) {
       return [
         for (final r in cells)
-          '  ${[for (var c = 0; c < n; c++) r[c] + ' ' * (wide[c] - width(r[c]))].join(' │ ')}'
+          '  ${[
+            for (var c = 0; c < n; c++) r[c] + ' ' * (wide[c] - width(r[c]))
+          ].join(' │ ')}'
       ];
     }
     // Too wide: one "header: value" list for each row.
@@ -147,7 +151,12 @@ class Renderer {
       if (start.startsWith('```')) {
         endCode();
         fence = !fence;
-        language = start.replaceAll('`', ' ').trim().split(RegExp(r'\s+')).first.toLowerCase();
+        language = start
+            .replaceAll('`', ' ')
+            .trim()
+            .split(RegExp(r'\s+'))
+            .first
+            .toLowerCase();
       } else if (fence) {
         code.add(raw);
       } else if (start.isEmpty) {
@@ -162,8 +171,8 @@ class Renderer {
       } else if (_bullet.firstMatch(raw) case final m?) {
         final mark = '-*+'.contains(m[2]!) ? '-' : m[2]!;
         final lead = '  ${m[1]}$mark ';
-        out.addAll(wrap(
-            _inline(m[3]!, _ask(raw)), lead, ' ' * lead.length, columns));
+        out.addAll(
+            wrap(_inline(m[3]!, _ask(raw)), lead, ' ' * lead.length, columns));
       } else {
         out.addAll(wrap(_inline(raw.trim(), _ask(raw)), '  ', '  ', columns));
       }
@@ -239,13 +248,20 @@ class Renderer {
   /// A call on one line: when, its name, what it is for, and if it failed.
   String brief(Item item, int columns, {required bool? failed}) {
     final args = item.args is Map ? item.args as Map : {'input': item.args};
-    final about = [args['description'], args['file_path'], args['command'], ...args.values]
-        .whereType<String>()
-        .where((text) => text.trim().isNotEmpty)
-        .firstOrNull;
-    final color = failed == null ? yellow : failed ? red : green;
+    final about = [
+      args['description'],
+      args['file_path'],
+      args['command'],
+      ...args.values
+    ].whereType<String>().where((text) => text.trim().isNotEmpty).firstOrNull;
+    final color = failed == null
+        ? yellow
+        : failed
+            ? red
+            : green;
     final end = failed ?? false ? '  $red✗ ${say('failed')}$reset' : '';
-    final start = '${icons.isEmpty ? '' : '   '}${_stamp(item.when).trimRight()}'
+    final start =
+        '${icons.isEmpty ? '' : '   '}${_stamp(item.when).trimRight()}'
         '  $color●$reset $bold${item.name}$reset  ';
     final room = columns - width(start) - width(end);
     var title = oneLine(withoutControls(about ?? '', ' '));
@@ -300,7 +316,9 @@ class Renderer {
             [for (final l in lines) '    $dim$key: $reset${l.substring(4)}']);
       }
     }
-    if (icons.contains(Kind.call)) return _beside(Kind.call, _stamp(item.when), out);
+    if (icons.contains(Kind.call)) {
+      return _beside(Kind.call, _stamp(item.when), out);
+    }
     return '${_stamp(item.when)}$blue● $reset${out.join('\n')}';
   }
 
@@ -317,7 +335,9 @@ class Renderer {
   String _icon(Kind kind, int row) {
     final id = !_waiting
         ? iconIds[kind]
-        : kind == Kind.agent ? waitingAgent : iconIds[Kind.queued];
+        : kind == Kind.agent
+            ? waitingAgent
+            : iconIds[Kind.queued];
     const marks = ['\u0305', '\u030D', '\u030E', '\u0310'];
     return '\x1B[38;5;${id}m'
         '${marks.map((m) => '\u{10EEEE}${marks[row]}$m').join()}$plainColor';
@@ -356,7 +376,10 @@ class Renderer {
     final count = images.length == 1
         ? say('1 image')
         : say('%d images').replaceFirst('%d', '${images.length}');
-    return reset + blue + say('▣ %s, double-click to view').replaceFirst('%s', count) + reset;
+    return reset +
+        blue +
+        say('▣ %s, double-click to view').replaceFirst('%s', count) +
+        reset;
   }
 
   /// What the user answered to a request, when, and what they said.
@@ -390,17 +413,26 @@ class Renderer {
       case Kind.queued: // quiet, until the agent reads it
         final lines = <String>[], style = dim + italic;
         for (final line in text.split('\n')) {
-          lines.addAll(wrap(line.trim(),
-              lines.isNotEmpty ? '  $style' : icon ? style : '$yellow◷$reset $style',
-              '  $style', columns));
+          lines.addAll(wrap(
+              line.trim(),
+              lines.isNotEmpty
+                  ? '  $style'
+                  : icon
+                      ? style
+                      : '$yellow◷$reset $style',
+              '  $style',
+              columns));
         }
         return icon
-            ? _beside(item.kind, _head(item), [for (final line in lines) '$line$reset'])
-            : _head(item) + [for (final line in lines) '$line$reset'].join('\n');
+            ? _beside(item.kind, _head(item),
+                [for (final line in lines) '$line$reset'])
+            : _head(item) +
+                [for (final line in lines) '$line$reset'].join('\n');
       case Kind.you:
         var lines = <String>[];
         for (final line in text.split('\n')) {
-          lines.addAll(wrap(line.trim(), lines.isEmpty ? '❯ ' : '  ', '  ', columns));
+          lines.addAll(
+              wrap(line.trim(), lines.isEmpty ? '❯ ' : '  ', '  ', columns));
         }
         if (icon) lines[0] = lines[0].substring(2);
         lines = [for (final line in lines) '$dim$line$reset'];
@@ -413,12 +445,18 @@ class Renderer {
         final head = cut < 0 ? text : text.substring(0, cut);
         final rest = cut < 0 ? '' : text.substring(cut + 1).trim();
         return [
-          ...wrap(_inline(say('Claude asks to: ').replaceFirst('Claude', agentName) + head, bold + yellow), '', '',
+          ...wrap(
+              _inline(
+                  say('Claude asks to: ').replaceFirst('Claude', agentName) +
+                      head,
+                  bold + yellow),
+              '',
+              '',
               columns - 2),
           if (rest.isNotEmpty) '',
           if (rest.isNotEmpty)
-          for (final line in markdown(rest, columns))
-            line.startsWith('  ') ? line.substring(2) : line,
+            for (final line in markdown(rest, columns))
+              line.startsWith('  ') ? line.substring(2) : line,
           if (item.answer.isNotEmpty) ...[
             if (rest.isNotEmpty) '',
             ..._answer(item, columns - 2),

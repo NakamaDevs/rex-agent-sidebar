@@ -17,7 +17,8 @@ import 'text.dart';
 /// Whether the terminal shows pictures between the text.
 bool get showsImages =>
     stdout.hasTerminal &&
-    const {'rex', 'ghostty', 'kitty'}.contains(Platform.environment['TERM_PROGRAM']);
+    const {'rex', 'ghostty', 'kitty'}
+        .contains(Platform.environment['TERM_PROGRAM']);
 
 /// The commands that load a PNG. The text cells that [Renderer] prints show it.
 String load(int id, Uint8List png, int columns, int rows) {
@@ -53,11 +54,17 @@ Map<Kind, String> loadIcons(Config config) {
         for (final folder in folders) '$folder/$name'
     ]) {
       final file = File(path);
-      if (path.startsWith('/') && path.lastIndexOf('/') == 0 || !file.existsSync()) continue;
+      if (path.startsWith('/') && path.lastIndexOf('/') == 0 ||
+          !file.existsSync()) {
+        continue;
+      }
       final bytes = file.readAsBytesSync();
       final quiet = kind == Kind.call ? bytes : queuedIcon(bytes) ?? bytes;
-      icons[kind] = load(iconIds[kind]!, kind == Kind.queued ? quiet : bytes, 4, 2);
-      if (kind == Kind.agent) icons[kind] = '${icons[kind]}${load(waitingAgent, quiet, 4, 2)}';
+      icons[kind] =
+          load(iconIds[kind]!, kind == Kind.queued ? quiet : bytes, 4, 2);
+      if (kind == Kind.agent) {
+        icons[kind] = '${icons[kind]}${load(waitingAgent, quiet, 4, 2)}';
+      }
       break;
     }
   }
@@ -73,7 +80,9 @@ Uint8List? queuedIcon(Uint8List bytes) {
   try {
     var read = img.decodeImage(bytes);
     if (read == null) return null;
-    if (min(read.width, read.height) > 256) read = img.copyResize(read, width: 144);
+    if (min(read.width, read.height) > 256) {
+      read = img.copyResize(read, width: 144);
+    }
     picture = read.convert(format: img.Format.uint8, numChannels: 4);
   } catch (_) {
     return null;
@@ -81,12 +90,14 @@ Uint8List? queuedIcon(Uint8List bytes) {
   const back = [13, 17, 23], ring = [236, 180, 70];
   final r = min(picture.width, picture.height) * 0.29, line = r * 0.11;
   for (final pixel in picture) {
-    final x = pixel.x + 0.5 - (picture.width - r), y = pixel.y + 0.5 - (picture.height - r);
+    final x = pixel.x + 0.5 - (picture.width - r),
+        y = pixel.y + 0.5 - (picture.height - r);
     final d = sqrt(x * x + y * y);
     final up = sqrt(x * x + pow(y - y.clamp(-r * 0.46, 0), 2));
     final side = sqrt(pow(x - x.clamp(0, r * 0.36), 2) + y * y);
     final disc = _cover(d - r);
-    final ink = max(_cover((d - r * 0.8).abs() - line), _cover(min(up, side) - line));
+    final ink =
+        max(_cover((d - r * 0.8).abs() - line), _cover(min(up, side) - line));
     final gray = 0.3 * pixel.r + 0.59 * pixel.g + 0.11 * pixel.b;
     int mix(num c, int i) {
       var v = (0.8 * gray + 0.2 * c) * 0.6;

@@ -14,7 +14,7 @@ local data = (os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share
   .. "/rex-agent-sidebar"
 
 local options = {
-  engine = "dart",       -- "dart", or "dart-source" to run the source code
+  engine = "",           -- "dart" (compiled), "dart-source", or empty to choose by itself
   keys = { messages = "cmd+shift+b", tools = "cmd+shift+e" },
   side = "left",         -- of the agent pane: "left" or "right"
   width = 0.45,          -- share of the pane that the sidebar takes
@@ -35,6 +35,13 @@ local function read(path)
   local text = f:read("*a")
   f:close()
   return text
+end
+
+-- A clone of the repository runs its source code, so that a change shows as
+-- soon as the sidebar opens again. A release has only the compiled program.
+local function engine()
+  if options.engine ~= "" then return options.engine end
+  return read(root .. "dart/pubspec.yaml") and "dart-source" or "dart"
 end
 
 local function append(list, ...)
@@ -151,7 +158,7 @@ end
 
 local function command(kind, target)
   local start
-  if options.engine == "dart-source" then
+  if engine() == "dart-source" then
     start = append(options.dart, root .. "dart/bin/agent_sidebar.dart")
   else
     start = { root .. "bin/agent-sidebar" }
@@ -259,8 +266,8 @@ function M.setup(given)
       error("rex-agent-sidebar: unknown option " .. tostring(key), 2)
     end
   end
-  if options.engine == "python" then options.engine = "dart" end  -- also up to 0.5
-  if options.engine ~= "dart" and options.engine ~= "dart-source" then
+  if options.engine == "python" then options.engine = "" end  -- also up to 0.5
+  if options.engine ~= "" and options.engine ~= "dart" and options.engine ~= "dart-source" then
     error('rex-agent-sidebar: engine must be "dart" or "dart-source"', 2)
   end
   if type(options.languages) ~= "table" then

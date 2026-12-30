@@ -1,6 +1,7 @@
 /// Follows the session of an agent in a Rex pane.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -108,7 +109,8 @@ class Reader {
     final text = record['content'];
     switch (record['operation']) {
       case 'enqueue':
-        final typed = text is String && text.trim().isNotEmpty && !_notice.hasMatch(text);
+        final typed =
+            text is String && text.trim().isNotEmpty && !_notice.hasMatch(text);
         _queue.add(Item(typed ? Kind.queued : Kind.note, '${text ?? ''}'));
       case 'dequeue' when _queue.isNotEmpty:
         _queue.removeAt(0);
@@ -131,7 +133,8 @@ class Reader {
   /// Switches to the current transcript of the pane. True if it changed.
   Future<bool> followSession() async {
     final status = await blockRecords(block, 'program_status');
-    final codex = status?.whereType<Map>().where((r) => r['app'] == 'codex').firstOrNull;
+    final codex =
+        status?.whereType<Map>().where((r) => r['app'] == 'codex').firstOrNull;
     final File? file;
     if (codex != null) {
       final owner = codex['owner'], pid = owner is Map ? owner['pid'] : null;
@@ -190,24 +193,28 @@ class Reader {
       return false;
     }
     _offset += added.length;
-    final data = _tail.isEmpty ? added : Uint8List.fromList([..._tail, ...added]);
+    final data =
+        _tail.isEmpty ? added : Uint8List.fromList([..._tail, ...added]);
     var messages = false, tools = false, start = 0;
     if (partial) start = data.indexOf(10) + 1;
     for (var end = data.indexOf(10, start);
         end >= 0;
         start = end + 1, end = data.indexOf(10, start)) {
       try {
-        final line = jsonDecode(
-            utf8.decode(Uint8List.sublistView(data, start, end),
-                allowMalformed: true));
+        final line = jsonDecode(utf8.decode(
+            Uint8List.sublistView(data, start, end),
+            allowMalformed: true));
         if (line is! Json) continue;
         if (line['type'] == 'queue-operation') messages |= _onQueue(line);
         for (final record in _codex?.convert(line) ?? [line]) {
-          if (record['type'] == 'denied') messages |= _refuse(record['timestamp']);
+          if (record['type'] == 'denied') {
+            messages |= _refuse(record['timestamp']);
+          }
           for (final item in _agent.messages(record)) {
             if (item.kind == Kind.agent) _count++;
             if (item.kind == Kind.you) {
-              _queue.removeWhere((q) => q.kind == Kind.queued && q.text.trim() == item.text.trim());
+              _queue.removeWhere((q) =>
+                  q.kind == Kind.queued && q.text.trim() == item.text.trim());
             }
             final striped = item.kind == Kind.agent && _count.isEven;
             _add(_messages, item.copy(striped: striped), keepMessages);
@@ -216,7 +223,9 @@ class Reader {
           for (final item in _agent.tools(record)) {
             _add(_tools, item, keepTools);
             tools = true;
-            if (item.kind == Kind.call) _link(PendingCall(item.id, item.name, item.args));
+            if (item.kind == Kind.call) {
+              _link(PendingCall(item.id, item.name, item.args));
+            }
             if (item.kind == Kind.result) messages |= _settle(item);
           }
         }
@@ -266,7 +275,9 @@ class Reader {
     var changed = false;
     for (final MapEntry(key: id, value: request) in _requests.entries) {
       final at = _before[id];
-      if (request.answer.isNotEmpty || at == null || at >= answers.length) continue;
+      if (request.answer.isNotEmpty || at == null || at >= answers.length) {
+        continue;
+      }
       request
         ..answer = answers[at] ? approved : denied
         ..when = DateTime.now().toUtc().toIso8601String();
@@ -346,8 +357,8 @@ class Reader {
       final seen = _seen;
       if (seen != null && seen.$1 == '$at $request') return seen.$2;
       var call = choose(calls, request);
-      call ??= choose(calls, request,
-          screen: await screenOf(block), id: '$at ');
+      call ??=
+          choose(calls, request, screen: await screenOf(block), id: '$at ');
       if (call == null) continue; // the prompt can still come
       if (seen != null &&
           call.request.isNotEmpty &&
@@ -362,7 +373,8 @@ class Reader {
 
   /// Notices when the agent waits for the user, and starts to explain what it
   /// asks for. Calls [ready] when the explanation is in the messages.
-  Future<void> checkStatus(void Function() ready, {required String language}) async {
+  Future<void> checkStatus(void Function() ready,
+      {required String language}) async {
     final records = await blockRecords(block, 'program_status');
     failures = records == null ? failures + 1 : 0;
     if (records == null) return;
@@ -411,13 +423,13 @@ class Reader {
     note = explainingNote;
     final explanation =
         _explanation = Explanation(call, config, language: language);
-    explanation.text.then((text) {
+    unawaited(explanation.text.then((text) {
       if (_explanation != explanation) return; // answered in the meantime
       _explanation = null;
       note = waitingNote;
       request.text = '${call.title}\n$text';
       ready();
-    });
+    }));
   }
 
   /// What a pop-up shows for [item]: a call goes together with its output.
@@ -427,7 +439,9 @@ class Reader {
         [
           if (item.text.trim().isNotEmpty)
             item.copy(
-                kind: item.kind == Kind.you || item.kind == Kind.queued ? Kind.agent : null,
+                kind: item.kind == Kind.you || item.kind == Kind.queued
+                    ? Kind.agent
+                    : null,
                 images: const [],
                 striped: false)
         ],

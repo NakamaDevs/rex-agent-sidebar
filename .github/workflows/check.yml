@@ -1,0 +1,33 @@
+# Looks for secrets, checks the format and the code, and runs the tests.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # gitleaks reads the whole history
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91  # v1.9.0
+        with:
+          sdk: 3.11.5
+      - name: Install the tools
+        run: brew install --quiet gitleaks shellcheck
+      - name: Look for secrets and check the code
+        run: scripts/check.sh
+      - name: Test
+        run: |
+          (cd dart && dart test)
+          scripts/build.sh
+          tests/setup.sh

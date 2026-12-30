@@ -14,7 +14,8 @@ import 'services.dart';
 const _notRunning = '✗ Claude is not running in its pane.';
 const _behind = '✗ Another program is open in the pane of Claude.';
 const _asks = '✗ Claude waits for an answer first.';
-const _draft = '✗ There is a draft in the pane of Claude. Send it or delete it first.';
+const _draft =
+    '✗ There is a draft in the pane of Claude. Send it or delete it first.';
 const _noInput = '✗ The pane of Claude does not show its input now.';
 const _changed = '✗ The request is no longer the same. Look at it again.';
 const _failed = '✗ Rex could not send it.';
@@ -22,7 +23,8 @@ const _failed = '✗ Rex could not send it.';
 /// What a pane shows as the input of the agent.
 enum Input { empty, draft, none }
 
-final _part = RegExp(r'\x1B\[([0-9;:]*)([A-Za-z])|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B.|[^\x1B]+');
+final _part = RegExp(
+    r'\x1B\[([0-9;:]*)([A-Za-z])|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B.|[^\x1B]+');
 
 /// The text of a styled row, and what is left of it without the dim text.
 (String, String) _bright(String row) {
@@ -44,7 +46,9 @@ final _part = RegExp(r'\x1B\[([0-9;:]*)([A-Za-z])|\x1B\][^\x07\x1B]*(?:\x07|\x1B
     } else {
       final text = m[2] == 'C'
           ? ' ' * (int.tryParse(m[1]!) ?? 1)
-          : m[0]!.startsWith('\x1B') ? '' : m[0]!;
+          : m[0]!.startsWith('\x1B')
+              ? ''
+              : m[0]!;
       all.write(text);
       if (!faint) bright.write(text);
     }
@@ -55,8 +59,11 @@ final _part = RegExp(r'\x1B\[([0-9;:]*)([A-Za-z])|\x1B\][^\x07\x1B]*(?:\x07|\x1B
 /// Reads the input at the end of a screen, given with its styles. The example
 /// that an empty input shows is dim. A draft is not.
 Input inputOn(String screen) {
-  final rows = [for (final row in screen.replaceAll('\r', '').split('\n')) _bright(row)];
-  final at = rows.lastIndexWhere((r) => r.$1.startsWith('❯\u00A0') || r.$1.startsWith('› '));
+  final rows = [
+    for (final row in screen.replaceAll('\r', '').split('\n')) _bright(row)
+  ];
+  final at = rows.lastIndexWhere(
+      (r) => r.$1.startsWith('❯\u00A0') || r.$1.startsWith('› '));
   if (at < 0) return Input.none;
   bool blank(String s) => s.replaceAll('\u00A0', ' ').trim().isEmpty;
   if (!blank(rows[at].$2.replaceFirst(RegExp('^[❯›]'), ''))) return Input.draft;
@@ -97,7 +104,10 @@ Future<(List<Map>, String?)> _look(String block) async {
       .firstOrNull;
   if (agent == null) return (records, _notRunning);
   final owner = agent['owner'], front = process?['foreground'];
-  if (owner is! Map || front is! Map || owner['pid'] == null || owner['pid'] != front['pid']) {
+  if (owner is! Map ||
+      front is! Map ||
+      owner['pid'] == null ||
+      owner['pid'] != front['pid']) {
     return (records, _behind);
   }
   return (records, null);
@@ -128,9 +138,12 @@ Future<String?> sendMessage(String block, String text) async {
   if (problem != null) return problem;
   if (records.any((r) => r['state'] == 'blocked')) return _asks;
   switch (inputOn(screen)) {
-    case Input.draft: return _draft;
-    case Input.none: return _noInput;
-    case Input.empty: return _send(block, text.trim(), submit: true);
+    case Input.draft:
+      return _draft;
+    case Input.none:
+      return _noInput;
+    case Input.empty:
+      return _send(block, text.trim(), submit: true);
   }
 }
 
@@ -141,7 +154,15 @@ Future<String?> answerRequest(String block, PendingCall call, String at,
   final (records, problem) = await _look(block);
   if (problem != null) return problem;
   final waiting = records.where((r) => r['state'] == 'blocked').toList();
-  if (waiting.length != 1 || '${waiting.first['updated_at']}' != at) return _changed;
+  if (waiting.length != 1 || '${waiting.first['updated_at']}' != at) {
+    return _changed;
+  }
   if (!asksFor(call, screen, codex: codex)) return _changed;
-  return _send(block, !approve ? '\x1B' : codex ? 'y' : '1');
+  return _send(
+      block,
+      !approve
+          ? '\x1B'
+          : codex
+              ? 'y'
+              : '1');
 }

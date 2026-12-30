@@ -19,16 +19,7 @@ mkdir -p "$here/dist" "$stage/rex-agent-sidebar/icons" "$stage/rex-agent-sidebar
 cp -R init.lua plugin.sh README.md LICENSE bin nvim "$stage/rex-agent-sidebar/"
 cp icons/*.png "$stage/rex-agent-sidebar/icons/"
 # The Dart program contains these packages, so their licenses go with it.
-python3 - "$stage/rex-agent-sidebar/licenses" <<'PY'
-import json, pathlib, shutil, sys, urllib.parse
-root = pathlib.Path("dart/.dart_tool")
-used = {"highlight", "image", "archive", "xml", "petitparser", "collection", "meta",
-        "path", "typed_data", "crypto", "posix", "ffi"}
-for p in json.loads((root / "package_config.json").read_text())["packages"]:
-    if p["name"] in used:
-        folder = pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(p["rootUri"]).path))
-        shutil.copy(folder / "LICENSE", pathlib.Path(sys.argv[1]) / (p["name"] + ".txt"))
-PY
+(cd dart && ${DART:-dart} run tool/licenses.dart "$stage/rex-agent-sidebar/licenses")
 COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel \
   -czf "$here/dist/$name" -C "$stage" rex-agent-sidebar
 if tar -xzOf "$here/dist/$name" | LC_ALL=C grep -aq "/Users/"; then

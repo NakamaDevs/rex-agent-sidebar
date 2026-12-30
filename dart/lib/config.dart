@@ -9,10 +9,14 @@ class Config {
       : explain = json['explain'] == true,
         language = (json['language'] as String? ?? '').toLowerCase(),
         choices = {
-          if (json['language'] case final String first when first.isNotEmpty && json['languages'] != false) first.toLowerCase(),
+          if (json['language'] case final String first
+              when first.isNotEmpty && json['languages'] != false)
+            first.toLowerCase(),
           for (final code in json['languages'] is List
               ? json['languages'] as List
-              : json['languages'] == null ? languages.keys : const [])
+              : json['languages'] == null
+                  ? languages.keys
+                  : const [])
             '$code'.toLowerCase(),
         }.toList(),
         translator = json['translator'] as String? ??
@@ -105,11 +109,15 @@ const labels = {
     'Approve this once?': '¿Aprobar solo esta vez?',
     ' Yes, approve ': ' Sí, aprobar ',
     'Message Claude…': 'Mensaje para Claude…',
-    'Enter sends · ⌥ Enter new line · Esc leaves': 'Enter envía · ⌥ Enter otra línea · Esc sale',
+    'Enter sends · ⌥ Enter new line · Esc leaves':
+        'Enter envía · ⌥ Enter otra línea · Esc sale',
     '✓ Sent': '✓ Enviado',
-    '✗ Claude is not running in its pane.': '✗ Claude no está abierto en su panel.',
-    '✗ Another program is open in the pane of Claude.': '✗ Hay otro programa abierto en el panel de Claude.',
-    '✗ Claude waits for an answer first.': '✗ Claude espera primero una respuesta.',
+    '✗ Claude is not running in its pane.':
+        '✗ Claude no está abierto en su panel.',
+    '✗ Another program is open in the pane of Claude.':
+        '✗ Hay otro programa abierto en el panel de Claude.',
+    '✗ Claude waits for an answer first.':
+        '✗ Claude espera primero una respuesta.',
     '✗ There is a draft in the pane of Claude. Send it or delete it first.':
         '✗ Hay un borrador en el panel de Claude. Envíalo o bórralo primero.',
     '✗ The pane of Claude does not show its input now.':

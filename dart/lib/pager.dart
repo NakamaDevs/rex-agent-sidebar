@@ -50,7 +50,8 @@ class Button {
   final String? color;
 
   static const off = '\x1B[38;5;252;48;5;238m';
-  static const green = '\x1B[1;38;5;16;48;5;79m', red = '\x1B[1;38;5;231;48;5;131m';
+  static const green = '\x1B[1;38;5;16;48;5;79m',
+      red = '\x1B[1;38;5;231;48;5;131m';
   String get style => color ?? (on ? green : off);
 
   @override
@@ -119,7 +120,8 @@ class Pager {
 
   int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
   int get lines => stdout.hasTerminal ? stdout.terminalLines : 24;
-  int get height => max(1, lines - _foot.length - (note.isEmpty && buttons.isEmpty ? 0 : 1));
+  int get height =>
+      max(1, lines - _foot.length - (note.isEmpty && buttons.isEmpty ? 0 : 1));
 
   bool get _hasActions => remark.isNotEmpty || actions.isNotEmpty;
 
@@ -163,10 +165,12 @@ class Pager {
       ..add(stdin.listen((bytes) => feed(latin1.decode(bytes)),
           onDone: () => _events.add(Quit(escape: false))))
       ..add(ProcessSignal.sigwinch.watch().listen((_) => _resized.add(null)));
-    for (final signal in [ProcessSignal.sighup, ProcessSignal.sigterm, ProcessSignal.sigint]) {
-      _done.add(signal
-          .watch()
-          .listen((signal) {
+    for (final signal in [
+      ProcessSignal.sighup,
+      ProcessSignal.sigterm,
+      ProcessSignal.sigint
+    ]) {
+      _done.add(signal.watch().listen((signal) {
         // Control-C while the user writes only empties the text.
         if (signal == ProcessSignal.sigint && (composer?.active ?? false)) {
           composer!
@@ -186,7 +190,8 @@ class Pager {
     _noticeEnd?.cancel();
     _remarkEnd?.cancel();
     try {
-      stdout.write('\x1B[?2004l\x1B[?1002l\x1B[?1006l\x1B[?7h\x1B[?25h\x1B[?1049l');
+      stdout.write(
+          '\x1B[?2004l\x1B[?1002l\x1B[?1006l\x1B[?7h\x1B[?25h\x1B[?1049l');
       await stdout.flush();
       stdin
         ..lineMode = true
@@ -207,7 +212,9 @@ class Pager {
   }
 
   void draw() {
-    final end = _clamp(), out = StringBuffer('\x1B[?2026h'), height = this.height;
+    final end = _clamp(),
+        out = StringBuffer('\x1B[?2026h'),
+        height = this.height;
     if (_head != null && _between().join('\n') != _chosen.join('\n')) {
       _unselect(); // there are other rows now
     }
@@ -226,13 +233,20 @@ class Pager {
           : follow || end == 0
               ? note
               : '$note  (End: ↓)';
-      final room = max(0, (notice.isNotEmpty
-              ? _noticePlace
-              : places.isEmpty ? columns : places.first.$1) - 2);
+      final room = max(
+          0,
+          (notice.isNotEmpty
+                  ? _noticePlace
+                  : places.isEmpty
+                      ? columns
+                      : places.first.$1) -
+              2);
       if (width(text) > room) text = room == 0 ? '' : fold(text, room).first;
-      out.write('\x1B[$lines;1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
+      out.write(
+          '\x1B[$lines;1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
       for (final (i, (first, _, _)) in places.indexed) {
-        out.write('\x1B[$lines;${first}H${buttons[i].style}${buttons[i].text}$reset');
+        out.write(
+            '\x1B[$lines;${first}H${buttons[i].style}${buttons[i].text}$reset');
       }
     }
     if (menu.isNotEmpty) {
@@ -240,7 +254,8 @@ class Pager {
       for (final (i, (_, text)) in menu.indexed) {
         final y = height - menu.length + i + 1;
         if (y < 1) continue;
-        out.write('\x1B[$y;${first}H${Button.off}$text${' ' * (wide - width(text))}$reset');
+        out.write(
+            '\x1B[$y;${first}H${Button.off}$text${' ' * (wide - width(text))}$reset');
       }
     }
     if (notice.isNotEmpty) {
@@ -258,8 +273,10 @@ class Pager {
   /// The column of the notice: the center, or left of the buttons.
   int get _noticePlace {
     final places = _places(), n = width(notice);
-    return max(1, min((columns - n) ~/ 2 + 1,
-        (places.isEmpty ? columns : places.first.$1) - n - 1));
+    return max(
+        1,
+        min((columns - n) ~/ 2 + 1,
+            (places.isEmpty ? columns : places.first.$1) - n - 1));
   }
 
   (Place, Place) get _ends {
@@ -402,7 +419,8 @@ class Pager {
         final end = _buffer.indexOf(_pasted);
         if (end < 0) break; // not complete yet
         composer
-          ?..insert(utf8.decode(latin1.encode(_buffer.substring(_paste.length, end)),
+          ?..insert(utf8.decode(
+              latin1.encode(_buffer.substring(_paste.length, end)),
               allowMalformed: true))
           ..active = true;
         _buffer = _buffer.substring(end + _pasted.length);
@@ -424,24 +442,31 @@ class Pager {
         moved = true;
         continue;
       }
-      final key =
-          _keys.keys.where((k) => _buffer.startsWith(k)).firstOrNull;
+      final key = _keys.keys.where((k) => _buffer.startsWith(k)).firstOrNull;
       if (key != null) {
         _buffer = _buffer.substring(key.length);
         final page = max(1, height - 2);
         switch (_keys[key]) {
           case 'quit':
             // One q alone is easy to press by accident.
-            _quits = _sinceQuit.elapsed < const Duration(seconds: 1) ? _quits + 1 : 1;
+            _quits = _sinceQuit.elapsed < const Duration(seconds: 1)
+                ? _quits + 1
+                : 1;
             _sinceQuit.reset();
             if (_quits == 3) _events.add(Quit(escape: false));
             continue;
-          case 'up': scroll(-1);
-          case 'down': scroll(1);
-          case 'pgup': scroll(-page);
-          case 'pgdn': scroll(page);
-          case 'home': scroll(-rows.length);
-          case 'end': scroll(rows.length);
+          case 'up':
+            scroll(-1);
+          case 'down':
+            scroll(1);
+          case 'pgup':
+            scroll(-page);
+          case 'pgdn':
+            scroll(page);
+          case 'home':
+            scroll(-rows.length);
+          case 'end':
+            scroll(rows.length);
         }
         moved = true;
         _quits = 0;

@@ -54,12 +54,16 @@ class Language {
 /// The lines of one of the [items] that the sidebar shows, with the empty
 /// line that separates it from the next one. Calls in a row stay together.
 List<String> _lines(Reader reader, Renderer renderer, List<Item> items, int i,
-    Item now, int columns, {bool waiting = false}) {
+    Item now, int columns,
+    {bool waiting = false}) {
   if (reader.onlyTools || now.kind != Kind.call) {
     return [...renderer.render(now, columns, waiting: waiting), ''];
   }
   final last = i + 1 == items.length || items[i + 1].kind != Kind.call;
-  return [renderer.brief(now, columns, failed: reader.failed(now)), if (last) ''];
+  return [
+    renderer.brief(now, columns, failed: reader.failed(now)),
+    if (last) ''
+  ];
 }
 
 /// How many of the last messages are translated.
@@ -112,7 +116,9 @@ Future<void> runSidebar(String block, Config config,
   bool waits(Item item) =>
       language.on &&
       !item.isTool &&
-      (item.kind == Kind.approval ? explained : translator).busy.contains(item.text);
+      (item.kind == Kind.approval ? explained : translator)
+          .busy
+          .contains(item.text);
 
   /// The item as it shows, translated if that is ready.
   Item shown(Item item) {
@@ -133,18 +139,22 @@ Future<void> runSidebar(String block, Config config,
     final wide = pager.columns, columns = (wide - 1).clamp(20, 120);
     var items = reader.shown;
     if (items.isEmpty) {
-      items = [Item(Kind.note, language.say('Nothing to show for this pane yet.'))];
+      items = [
+        Item(Kind.note, language.say('Nothing to show for this pane yet.'))
+      ];
     }
     final old = cache, rows = <Row>[], first = <Item, int>{};
     cache = {};
     for (final (i, item) in items.indexed) {
       final now = shown(item), waiting = waits(item);
       final last = i + 1 == items.length || items[i + 1].kind != Kind.call;
-      final key = (item, '${now.text}${now.answer}$waiting$last${reader.failed(item)}');
+      final key =
+          (item, '${now.text}${now.answer}$waiting$last${reader.failed(item)}');
       first[item] = rows.length;
       rows.addAll(cache[key] = old[key] ??
           [
-            for (final line in _lines(reader, renderer, items, i, now, columns, waiting: waiting))
+            for (final line in _lines(reader, renderer, items, i, now, columns,
+                waiting: waiting))
               for (final row in fold(line, wide)) (row, item)
           ]);
     }
@@ -171,8 +181,10 @@ Future<void> runSidebar(String block, Config config,
 
   /// Sets the bottom row. True if it changed.
   bool bar() {
-    String named(String text) => language.say(text).replaceFirst('Claude', agentName);
-    final open = write && reader.waitsFor?.$2 != answered ? reader.waitsFor : null;
+    String named(String text) =>
+        language.say(text).replaceFirst('Claude', agentName);
+    final open =
+        write && reader.waitsFor?.$2 != answered ? reader.waitsFor : null;
     if (confirming != open?.$2) confirming = null;
     final sure = confirming != null;
     final actions = [
@@ -184,11 +196,13 @@ Future<void> runSidebar(String block, Config config,
     ];
     // Far from the first button, so that a double click cannot approve.
     final last = sure
-        ? Button('approve once', language.say(' Yes, approve '), color: Button.green)
+        ? Button('approve once', language.say(' Yes, approve '),
+            color: Button.green)
         : null;
     pager.composer
       ?..hint = named('Message Claude…')
-      ..activeHint = language.say('Enter sends · ⌥ Enter new line · Esc leaves');
+      ..activeHint =
+          language.say('Enter sends · ⌥ Enter new line · Esc leaves');
     var note = named(open == null
         ? reader.note
         : reader.note.replaceFirst(' Answer in its pane.', ''));
@@ -204,7 +218,8 @@ Future<void> runSidebar(String block, Config config,
       if (!onlyTools)
         Button('tools', language.say(' Tools '), on: reader.withTools),
       if (!onlyTools && config.choices.isNotEmpty)
-        Button('language', language.on ? ' ${nameOf(language.code)} ' : ' Translate ',
+        Button('language',
+            language.on ? ' ${nameOf(language.code)} ' : ' Translate ',
             on: language.on),
     ];
     final changed = note != pager.note ||
@@ -230,8 +245,11 @@ Future<void> runSidebar(String block, Config config,
     final last = {
       for (final (_, item) in pager.rows.skip(pager.top).take(pager.height))
         if (item != null && hasWords(item)) item,
-    }.toList().reversed.followedBy(
-        reader.shown.reversed.where(hasWords).take(_translated)).toList();
+    }
+        .toList()
+        .reversed
+        .followedBy(reader.shown.reversed.where(hasWords).take(_translated))
+        .toList();
     Iterable<String> texts({required bool requests}) => [
           for (final item in last)
             if ((item.kind == Kind.approval) == requests) item.text
@@ -259,7 +277,10 @@ Future<void> runSidebar(String block, Config config,
   void useLanguage() {
     (translator, explained) = translators[language.code] ??= () {
       final by = Translator.of(config, language.code, ready);
-      return (by, config.explain ? ClaudeTranslator(config, language.code, ready) : by);
+      return (
+        by,
+        config.explain ? ClaudeTranslator(config, language.code, ready) : by
+      );
     }();
   }
 
@@ -269,7 +290,8 @@ Future<void> runSidebar(String block, Config config,
     final (parts, images) = reader.expanded(shown(item));
     final folder = await Directory.systemTemp.createTemp('agent-sidebar-');
     final file = File('${folder.path}/item.json');
-    await file.writeAsString(jsonEncode({'parts': parts, 'images': images, 'agent': agentName}));
+    await file.writeAsString(
+        jsonEncode({'parts': parts, 'images': images, 'agent': agentName}));
     final args = {
       'command': [..._self, 'popup', file.path, '--config', config.source]
     };
@@ -341,7 +363,8 @@ Future<void> runSidebar(String block, Config config,
       case Press(button: 'cancel') when sinceApprove.elapsedMilliseconds > 500:
         confirming = null;
         update();
-      case Press(button: 'approve once') when confirming != null && confirming == reader.waitsFor?.$2:
+      case Press(button: 'approve once')
+          when confirming != null && confirming == reader.waitsFor?.$2:
         answer(approve: true);
       case Press(button: 'reject'):
         answer(approve: false);
@@ -354,7 +377,8 @@ Future<void> runSidebar(String block, Config config,
         pager
           ..menu = [
             ('to:', line('', language.say('Original'))),
-            for (final code in config.choices) ('to:$code', line(code, nameOf(code))),
+            for (final code in config.choices)
+              ('to:$code', line(code, nameOf(code))),
           ]
           ..draw();
       case Press(:final button) when button.startsWith('to:'):
@@ -405,7 +429,10 @@ Future<void> runPopup(String path, Config config) async {
   final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
   await file.parent.delete(recursive: true);
   agentName = data['agent'] as String? ?? agentName;
-  final parts = [for (final p in data['parts'] as List) Item.fromJson(p as Map<String, dynamic>)];
+  final parts = [
+    for (final p in data['parts'] as List)
+      Item.fromJson(p as Map<String, dynamic>)
+  ];
   if (config.editor.isNotEmpty &&
       (data['images'] as List).isEmpty &&
       parts.isNotEmpty &&
@@ -413,7 +440,9 @@ Future<void> runPopup(String path, Config config) async {
       await openInEditor(config.editor, parts, view: config.view)) {
     return;
   }
-  final pictures = [for (final i in data['images'] as List) Picture.read(i as String)];
+  final pictures = [
+    for (final i in data['images'] as List) Picture.read(i as String)
+  ];
   final language = Language(config);
   final renderer = Renderer(maxLines: 50000, say: language.say);
   final pager = Pager(say: language.say)..follow = false;
@@ -456,7 +485,8 @@ Future<void> runPopup(String path, Config config) async {
 }
 
 /// Prints what a sidebar shows for a transcript, for tests.
-void printTranscript(File file, Config config, {required bool tools, required bool only}) {
+void printTranscript(File file, Config config,
+    {required bool tools, required bool only}) {
   final reader = Reader('', config, onlyTools: only)
     ..withTools = tools
     ..open(file);

@@ -30,7 +30,8 @@ class Codex {
           paths.add(link.targetSync());
         }
       } else {
-        final r = await Process.run('lsof', ['-a', '-p', '$pid', '-d', '0-9999', '-Fn'],
+        final r = await Process.run(
+                'lsof', ['-a', '-p', '$pid', '-d', '0-9999', '-Fn'],
                 stdoutEncoding: const Utf8Codec(allowMalformed: true))
             .timeout(const Duration(seconds: 10));
         for (final line in (r.stdout as String).split('\n')) {
@@ -42,7 +43,8 @@ class Codex {
     }
     final files = [
       for (final path in paths)
-        if (_file.hasMatch(path) && File(path).existsSync() && _isTop(path)) File(path)
+        if (_file.hasMatch(path) && File(path).existsSync() && _isTop(path))
+          File(path)
     ]..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
     return files.firstOrNull;
   }
@@ -51,7 +53,8 @@ class Codex {
     if (_tops[path] case final known?) return known;
     final meta = _meta(File(path));
     if (meta == null) return false; // not written yet
-    return _tops[path] = meta['source'] is! Map && meta['parent_thread_id'] == null;
+    return _tops[path] =
+        meta['source'] is! Map && meta['parent_thread_id'] == null;
   }
 
   /// Whether [file] is a transcript of Codex.
@@ -82,11 +85,19 @@ class Codex {
     }
   }
 
-  static Json _agent(Object? when, List<Json> blocks) =>
-      {'type': 'assistant', 'timestamp': when, 'message': {'content': blocks}};
+  static Json _agent(Object? when, List<Json> blocks) => {
+        'type': 'assistant',
+        'timestamp': when,
+        'message': {'content': blocks}
+      };
 
   static Json _user(Object? when, List<Json> blocks, [Json more = const {}]) =>
-      {'type': 'user', 'timestamp': when, 'message': {'content': blocks}, ...more};
+      {
+        'type': 'user',
+        'timestamp': when,
+        'message': {'content': blocks},
+        ...more
+      };
 
   /// [record] as the records of Claude Code that say the same.
   List<Json> convert(Json record) {
@@ -96,13 +107,19 @@ class Codex {
       case ('event_msg', 'item_completed'):
         final item = data['item'], start = data['started_at_ms'];
         return item is Json
-            ? _item(item, when, start is int
-                ? DateTime.fromMillisecondsSinceEpoch(start, isUtc: true).toIso8601String()
-                : when)
+            ? _item(
+                item,
+                when,
+                start is int
+                    ? DateTime.fromMillisecondsSinceEpoch(start, isUtc: true)
+                        .toIso8601String()
+                    : when)
             : const [];
       case ('event_msg', 'turn_aborted'):
         _running.clear();
-        return [{'type': 'denied', 'timestamp': when}];
+        return [
+          {'type': 'denied', 'timestamp': when}
+        ];
       case ('response_item', 'custom_tool_call'):
         _running[data['call_id']] = '${data['input'] ?? ''}';
       case ('response_item', 'custom_tool_call_output'):
@@ -121,7 +138,8 @@ class Codex {
             {
               'question': q['question'] ?? q['title'] ?? '',
               'options': [
-                for (final o in q['options'] is List ? q['options'] as List : const [])
+                for (final o
+                    in q['options'] is List ? q['options'] as List : const [])
                   if (o is Map) o else {'label': o}
               ]
             }
@@ -129,8 +147,12 @@ class Codex {
         _questions[data['call_id']] = questions;
         return [
           _agent(when, [
-            {'type': 'tool_use', 'id': data['call_id'], 'name': 'AskUserQuestion',
-              'input': {'questions': questions}}
+            {
+              'type': 'tool_use',
+              'id': data['call_id'],
+              'name': 'AskUserQuestion',
+              'input': {'questions': questions}
+            }
           ])
         ];
       case ('response_item', 'function_call_output')
@@ -145,8 +167,11 @@ class Codex {
         answers = answers is Map ? answers['answers'] : null;
         return [
           _user(when, [
-            {'type': 'tool_result', 'tool_use_id': data['call_id'],
-              'content': output is String ? output : jsonEncode(output)}
+            {
+              'type': 'tool_result',
+              'tool_use_id': data['call_id'],
+              'content': output is String ? output : jsonEncode(output)
+            }
           ], {
             if (answers is Map)
               'toolUseResult': {
@@ -175,11 +200,20 @@ class Codex {
     final id = item['id'], content = item['content'];
 
     /// A call, and its output below it.
-    List<Json> tool(Object id, String name, Object? args, String? output, bool failed) => [
-          _agent(start, [{'type': 'tool_use', 'id': id, 'name': name, 'input': args}]),
+    List<Json> tool(Object id, String name, Object? args, String? output,
+            bool failed) =>
+        [
+          _agent(start, [
+            {'type': 'tool_use', 'id': id, 'name': name, 'input': args}
+          ]),
           if (output != null)
             _user(when, [
-              {'type': 'tool_result', 'tool_use_id': id, 'content': output, 'is_error': failed}
+              {
+                'type': 'tool_result',
+                'tool_use_id': id,
+                'content': output,
+                'is_error': failed
+              }
             ])
         ];
 
@@ -190,65 +224,105 @@ class Codex {
       case 'UserMessage':
         return [
           _user(when, [
-            for (final part in content is List ? content.whereType<Map>() : const <Map>[])
+            for (final part
+                in content is List ? content.whereType<Map>() : const <Map>[])
               if (part['type'] == 'text')
                 {'type': 'text', 'text': '${part['text'] ?? ''}'}
               else if (_picture(part) case final data?)
-                {'type': 'image', 'source': {'type': 'base64', 'data': data}}
-          ], {'origin': {'kind': 'human'}})
+                {
+                  'type': 'image',
+                  'source': {'type': 'base64', 'data': data}
+                }
+          ], {
+            'origin': {'kind': 'human'}
+          })
         ];
       case 'AgentMessage':
-        return [_agent(when, [{'type': 'text', 'text': _texts(content)}])];
+        return [
+          _agent(when, [
+            {'type': 'text', 'text': _texts(content)}
+          ])
+        ];
       case 'CommandExecution':
         final command = item['command'];
         final parts = command is List ? command.cast<Object?>() : [command];
         final code = item['exit_code'];
-        return tool(id, 'Bash', {
-          'command': parts.length == 3 && '${parts[1]}'.startsWith('-') && '${parts[1]}'.endsWith('c')
-              ? '${parts[2]}'
-              : parts.join(' ')
-        }, declined ? refused : '${item['aggregated_output'] ?? ''}',
+        return tool(
+            id,
+            'Bash',
+            {
+              'command': parts.length == 3 &&
+                      '${parts[1]}'.startsWith('-') &&
+                      '${parts[1]}'.endsWith('c')
+                  ? '${parts[2]}'
+                  : parts.join(' ')
+            },
+            declined ? refused : '${item['aggregated_output'] ?? ''}',
             declined || status == 'failed' || code is int && code != 0);
       case 'FileChange':
         final changes = item['changes'];
         final failed = status != 'completed';
         final said = ['${item['stdout'] ?? ''}', '${item['stderr'] ?? ''}']
-            .where((s) => s.trim().isNotEmpty).join('\n');
+            .where((s) => s.trim().isNotEmpty)
+            .join('\n');
         return [
           if (changes is Map)
-            for (final (i, MapEntry(key: path, value: change)) in changes.entries.indexed)
+            for (final (i, MapEntry(key: path, value: change))
+                in changes.entries.indexed)
               if (change is Map)
-                ...tool('$id:$i', switch (change['type']) {
-                  'add' => 'Write',
-                  'delete' => 'Delete',
-                  _ => 'Edit'
-                }, {
-                  'file_path': path,
-                  if (change['type'] == 'add') 'content': '${change['content'] ?? ''}',
-                  if (change['unified_diff'] case final String diff) ..._sides(diff),
-                  if (change['move_path'] != null) 'move_to': '${change['move_path']}',
-                }, declined ? refused : said, failed)
+                ...tool(
+                    '$id:$i',
+                    switch (change['type']) {
+                      'add' => 'Write',
+                      'delete' => 'Delete',
+                      _ => 'Edit'
+                    },
+                    {
+                      'file_path': path,
+                      if (change['type'] == 'add')
+                        'content': '${change['content'] ?? ''}',
+                      if (change['unified_diff'] case final String diff)
+                        ..._sides(diff),
+                      if (change['move_path'] != null)
+                        'move_to': '${change['move_path']}',
+                    },
+                    declined ? refused : said,
+                    failed)
         ];
       case 'McpToolCall':
         final result = item['result'], error = item['error'];
         final output = error != null
-            ? (error is Map ? '${error['message'] ?? jsonEncode(error)}' : '$error')
+            ? (error is Map
+                ? '${error['message'] ?? jsonEncode(error)}'
+                : '$error')
             : result is Map
-                ? (result['content'] is List ? _texts(result['content']) : jsonEncode(result))
+                ? (result['content'] is List
+                    ? _texts(result['content'])
+                    : jsonEncode(result))
                 : '${result ?? ''}';
         return tool(
             id,
             '${item['appName'] ?? item['server']}: ${item['actionName'] ?? item['tool']}'
                 .replaceAll('_', ' '),
-            item['arguments'], output,
-            error != null || status == 'failed' || result is Map && result['isError'] == true);
+            item['arguments'],
+            output,
+            error != null ||
+                status == 'failed' ||
+                result is Map && result['isError'] == true);
       case 'Reasoning' || 'ContextCompaction' || 'HookPrompt' || null:
         return const [];
       default:
-        return tool(id, '${item['type']}', {
-          for (final MapEntry(:key, :value) in item.entries)
-            if (!const {'id', 'type', 'status'}.contains(key) && value != null) key: value
-        }, null, false);
+        return tool(
+            id,
+            '${item['type']}',
+            {
+              for (final MapEntry(:key, :value) in item.entries)
+                if (!const {'id', 'type', 'status'}.contains(key) &&
+                    value != null)
+                  key: value
+            },
+            null,
+            false);
     }
   }
 
@@ -265,7 +339,10 @@ class Codex {
         sides[line[0]]?.add(line.substring(1));
       }
     }
-    return {'old_string': sides['-']!.join('\n'), 'new_string': sides['+']!.join('\n')};
+    return {
+      'old_string': sides['-']!.join('\n'),
+      'new_string': sides['+']!.join('\n')
+    };
   }
 
   static String? _picture(Map part) {
@@ -276,7 +353,9 @@ class Codex {
     if (path is! String) return null;
     try {
       final file = File(path);
-      return file.lengthSync() > 20 << 20 ? null : base64Encode(file.readAsBytesSync());
+      return file.lengthSync() > 20 << 20
+          ? null
+          : base64Encode(file.readAsBytesSync());
     } on FileSystemException {
       return null; // it is gone
     }

@@ -12,7 +12,13 @@ import 'text.dart';
 const _maxChars = 20000;
 
 /// These calls ask something themselves, or only start other work.
-const skipped = {'AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode', 'Agent', 'Task'};
+const skipped = {
+  'AskUserQuestion',
+  'ExitPlanMode',
+  'EnterPlanMode',
+  'Agent',
+  'Task'
+};
 
 const _system = '''
 You help a busy person decide whether to approve an action that an AI coding agent wants to run on their computer. They do not read shell or code. Answer in LANGUAGE, in this exact layout and nothing else:
@@ -137,7 +143,8 @@ PendingCall? choose(List<PendingCall> pending, String request,
 /// The permission prompt of Codex at the end of a screen, or null. [running]
 /// is the code that asks for it.
 PendingCall? codexRequest(String screen, String running, {String id = ''}) {
-  final lines = screen.trimRight().split('\n').map((l) => l.trimRight()).toList();
+  final lines =
+      screen.trimRight().split('\n').map((l) => l.trimRight()).toList();
   final start = lines.lastIndexWhere(
       RegExp(r'^\s*(?:Would you like|Do you want|Allow )').hasMatch);
   if (start < 0) return null;
@@ -149,29 +156,46 @@ PendingCall? codexRequest(String screen, String running, {String id = ''}) {
   if (at >= 0) {
     final command = [
       box[at].trimLeft().substring(2),
-      for (final line in box.skip(at + 1)) line.replaceFirst(RegExp('^ {1,4}'), '')
+      for (final line in box.skip(at + 1))
+        line.replaceFirst(RegExp('^ {1,4}'), '')
     ].join('\n').trim();
-    final reason = RegExp(r'^\s*Reason: (.*?)(?=\n\s*\n|\n\s*\$ |$)', dotAll: true, multiLine: false)
-        .firstMatch(box.sublist(0, at).skipWhile((l) => !l.contains('Reason: ')).join('\n'));
-    return PendingCall(id, 'Bash', {
-      'command': command,
-      if (reason != null) 'reason': oneLine(reason[1]!),
-    }, request: text);
+    final reason = RegExp(r'^\s*Reason: (.*?)(?=\n\s*\n|\n\s*\$ |$)',
+            dotAll: true, multiLine: false)
+        .firstMatch(box
+            .sublist(0, at)
+            .skipWhile((l) => !l.contains('Reason: '))
+            .join('\n'));
+    return PendingCall(
+        id,
+        'Bash',
+        {
+          'command': command,
+          if (reason != null) 'reason': oneLine(reason[1]!),
+        },
+        request: text);
   }
-  final file = RegExp(r'^\s*Destination: (.+)$', multiLine: true).firstMatch(text)?[1];
-  final question = oneLine(text.split('\n').takeWhile((l) => l.trim().isNotEmpty).join(' '))
-      .split('?').first
-      .replaceFirst(RegExp(r'^(?:Would you like|Do you want) to '), '');
+  final file =
+      RegExp(r'^\s*Destination: (.+)$', multiLine: true).firstMatch(text)?[1];
+  final question =
+      oneLine(text.split('\n').takeWhile((l) => l.trim().isNotEmpty).join(' '))
+          .split('?')
+          .first
+          .replaceFirst(RegExp(r'^(?:Would you like|Do you want) to '), '');
   return PendingCall(
       id,
       file == null ? question : 'Edit `${file.trim().split('/').last}`',
-      {'prompt': running.isEmpty ? text : '$text\n\nThe code that asks for it:\n$running'},
+      {
+        'prompt': running.isEmpty
+            ? text
+            : '$text\n\nThe code that asks for it:\n$running'
+      },
       request: text);
 }
 
 /// The answers to its requests that Codex shows, in order: true for approved.
 List<bool> codexAnswers(String screen) => [
-      for (final m in RegExp(r'^\s*([✔✓✗✘]) You ', multiLine: true).allMatches(screen))
+      for (final m
+          in RegExp(r'^\s*([✔✓✗✘]) You ', multiLine: true).allMatches(screen))
         '✔✓'.contains(m[1]!)
     ];
 
@@ -197,7 +221,8 @@ class Explanation {
     final cut = long ||
         call.request.startsWith('approve ') &&
             utf8.encode(call.request).length > 2000 &&
-            args is Map && args.containsKey('command');
+            args is Map &&
+            args.containsKey('command');
     if (long) action = action.substring(0, _maxChars);
     final answerIn = language.isNotEmpty
         ? '${languages[language]?.$1 ?? language}, also for the three headings'
@@ -208,10 +233,10 @@ class Explanation {
     text = _ask.answer.then((given) {
       final answer = given != null && spanish ? spanishHeadings(given) : given;
       return answer == null
-        ? "No explanation this time. Read the command in $agentName's pane."
-        : cut
-            ? '$answer\n\n**The action is very long. Its last part was not read.**'
-            : answer;
+          ? "No explanation this time. Read the command in $agentName's pane."
+          : cut
+              ? '$answer\n\n**The action is very long. Its last part was not read.**'
+              : answer;
     });
   }
 

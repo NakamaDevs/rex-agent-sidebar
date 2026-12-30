@@ -31,7 +31,8 @@ void main() {
   test('edits text with accents and emoji', () {
     expect(typed(['i', 'año 👩‍💻', '\x7F']), 'año ');
     expect(typed(['\x1B[D', '\x1B[D', 'x', '\x17']), 'o ');
-    expect(typed(['\x15', '\x1B[F', 'a', '\x1B\r', 'b', '\x01', '-']), 'o a\n-b');
+    expect(
+        typed(['\x15', '\x1B[F', 'a', '\x1B\r', 'b', '\x01', '-']), 'o a\n-b');
   });
   test('takes a character that comes in two pieces', () {
     final n = bytes('ñ');
@@ -64,7 +65,8 @@ void main() {
   group('the input of the pane', () {
     const rule = '\x1B[38;2;136;136;136m──────\x1B[0m';
     test('of Claude', () {
-      expect(inputOn('$rule\n❯\u00A0\x1B[0m\x1B[2mTry "x"\x1B[0m\n$rule\n'), Input.empty);
+      expect(inputOn('$rule\n❯\u00A0\x1B[0m\x1B[2mTry "x"\x1B[0m\n$rule\n'),
+          Input.empty);
       expect(inputOn('$rule\n❯\u00A0\n$rule\n  mode'), Input.empty);
       expect(inputOn('$rule\n❯\u00A0my draft\n$rule\n'), Input.draft);
       expect(inputOn('$rule\n❯\u00A0\n  second line\n$rule\n'), Input.draft);
@@ -73,9 +75,12 @@ void main() {
     });
     test('of Codex', () {
       const back = '\x1B[38;2;255;255;255m\x1B[48;2;65;69;76m';
-      expect(inputOn('› old message\n$back›\x1B[0m$back \x1B[0m\x1B[2m${back}Ask Codex\x1B[0m\n  model'),
+      expect(
+          inputOn(
+              '› old message\n$back›\x1B[0m$back \x1B[0m\x1B[2m${back}Ask Codex\x1B[0m\n  model'),
           Input.empty);
-      expect(inputOn('$back›\x1B[0m$back my draft \x1B[0m\n  model'), Input.draft);
+      expect(
+          inputOn('$back›\x1B[0m$back my draft \x1B[0m\n  model'), Input.draft);
     });
   });
 
@@ -85,9 +90,14 @@ void main() {
         '⎿ \$ touch first.txt\n${'─' * 40}\n Bash command\n\n $command\n\n Do you want to proceed?\n'
         ' ❯ $first\n   2. No\n\n esc to cancel';
     test('is the one that the user saw', () {
-      expect(asksFor(touch, claude('touch first.txt', '1. Yes'), codex: false), isTrue);
-      expect(asksFor(touch, claude('rm -r all', '1. Yes'), codex: false), isFalse);
-      expect(asksFor(touch, claude('touch first.txt', '1. Yes, and allow all'), codex: false), isFalse);
+      expect(asksFor(touch, claude('touch first.txt', '1. Yes'), codex: false),
+          isTrue);
+      expect(
+          asksFor(touch, claude('rm -r all', '1. Yes'), codex: false), isFalse);
+      expect(
+          asksFor(touch, claude('touch first.txt', '1. Yes, and allow all'),
+              codex: false),
+          isFalse);
       expect(asksFor(touch, 'touch first.txt', codex: false), isFalse);
     });
     test('of Codex', () {

@@ -1,1 +1,16 @@
 include: package:lints/recommended.yaml
+analyzer:
+  language:
+    strict-casts: false
+    strict-raw-types: false
+linter:
+  rules:
+    - always_declare_return_types
+    - avoid_dynamic_calls
+    - cancel_subscriptions
+    - directives_ordering
+    - prefer_final_locals
+    - prefer_single_quotes
+    - unawaited_futures
+    - unnecessary_lambdas
+    - use_raw_strings

@@ -2,7 +2,8 @@ import 'package:agent_sidebar/explain.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final test1 = PendingCall('1', 'Bash', {'command': 'npm test', 'description': 'Run tests'});
+  final test1 = PendingCall(
+      '1', 'Bash', {'command': 'npm test', 'description': 'Run tests'});
   final push = PendingCall('2', 'Bash', {'command': 'git push'});
 
   test('takes the call that the request names', () {
@@ -14,8 +15,10 @@ void main() {
     final call = choose([test1], 'approve Bash: rm -rf build')!;
     expect(call.id, startsWith(requestId));
     expect((call.args as Map)['command'], 'rm -rf build');
-    expect(isAbout(PendingCall('3', 'Bash', {'command': 'rm -rf build'}),
-        call.request), isTrue);
+    expect(
+        isAbout(PendingCall('3', 'Bash', {'command': 'rm -rf build'}),
+            call.request),
+        isTrue);
   });
 
   test('gives the tool of a connector a readable title', () {
@@ -27,7 +30,9 @@ void main() {
   });
 
   test('puts the headings in Spanish', () {
-    expect(spanishHeadings('**In short:** Sí.\n\n**Steps**\n1. Uno\n\n**Careful:** No.'),
+    expect(
+        spanishHeadings(
+            '**In short:** Sí.\n\n**Steps**\n1. Uno\n\n**Careful:** No.'),
         '**En resumen:** Sí.\n\n**Pasos**\n1. Uno\n\n**Cuidado:** No.');
   });
 

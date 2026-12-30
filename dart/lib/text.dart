@@ -13,17 +13,18 @@ const stripeColor = '\x1B[48;2;28;38;54m';
 const removed = '\x1B[48;2;67;24;28m', added = '\x1B[48;2;18;52;33m';
 
 final _escape = RegExp('\x1B\\[[0-9;]*m|\x1B\\]8;;[^\x1B]*\x1B\\\\');
-final _ansi = RegExp(
-    '\x1B\\[[0-?]*[ -/]*[@-~]|\x1B\\][^\x07\x1B]*(?:\x07|\x1B\\\\)');
+final _ansi =
+    RegExp('\x1B\\[[0-?]*[ -/]*[@-~]|\x1B\\][^\x07\x1B]*(?:\x07|\x1B\\\\)');
 final _control = RegExp('[\x00-\x08\x0B-\x1F\x7F-\x9F]');
 // Chinese and Japanese have no spaces, so a line can end after any character,
 // but not before a closing mark or after an opening one.
-const _han = r'\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF', _opens = '「『（［｛〈《【〔';
+const _han = r'\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF',
+    _opens = '「『（［｛〈《【〔';
 const _closes = '、。，．・：；？！」』）］｝〉》】〕ー々…‥ぁぃぅぇぉっゃゅょァィゥェォッャュョ';
 final _token = RegExp('\x1B\\[[0-9;]*m|\x1B\\]8;;[^\x1B]*\x1B\\\\|\\s+'
     '|[$_opens]*[$_han][$_closes]*|[^\\s\x1B$_han]+[$_closes]*');
-final _piece = RegExp(
-    '\x1B\\[[0-9;]*[mK]|\x1B\\]8;;[^\x1B]*\x1B\\\\|[^\x1B]+|\x1B');
+final _piece =
+    RegExp('\x1B\\[[0-9;]*[mK]|\x1B\\]8;;[^\x1B]*\x1B\\\\|[^\x1B]+|\x1B');
 
 const _zero = [
   0x0300, 0x036F, 0x0483, 0x0489, 0x0591, 0x05BD, 0x0610, 0x061A, //
@@ -179,7 +180,8 @@ List<String> fold(String line, int columns) {
   }
   final fill = line.contains('\x1B[K');
   // The text is right of an icon, which takes 4 cells and a space.
-  var margin = line.contains('\u{10EEEE}') ? 5 : _margin.firstMatch(line)![1]!.length;
+  var margin =
+      line.contains('\u{10EEEE}') ? 5 : _margin.firstMatch(line)![1]!.length;
   if (margin > columns ~/ 3) margin = 0;
   final rows = <(String, int)>[];
   var row = StringBuffer(), used = 0, style = '';
@@ -200,7 +202,10 @@ List<String> fold(String line, int columns) {
       final w = runeWidth(rune);
       if (used + w > columns) {
         rows.add(('$row$inWord', used));
-        row = StringBuffer((_background.allMatches(style).lastOrNull?[0] ?? '') + ' ' * margin + style);
+        row = StringBuffer(
+            (_background.allMatches(style).lastOrNull?[0] ?? '') +
+                ' ' * margin +
+                style);
         used = margin;
       }
       row.writeCharCode(rune);

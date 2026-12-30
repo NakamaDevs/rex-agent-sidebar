@@ -7,7 +7,8 @@ import 'package:test/test.dart';
 void main() {
   test('puts a clock on a gray picture of the same size', () {
     final bytes = File('../icons/you.png').readAsBytesSync();
-    final before = img.decodePng(bytes)!, after = img.decodePng(queuedIcon(bytes)!)!;
+    final before = img.decodePng(bytes)!,
+        after = img.decodePng(queuedIcon(bytes)!)!;
     expect((after.width, after.height), (before.width, before.height));
     final old = before.getPixel(20, 72), now = after.getPixel(20, 72);
     expect((now.g - now.r).abs(), lessThan((old.g - old.r).abs()));

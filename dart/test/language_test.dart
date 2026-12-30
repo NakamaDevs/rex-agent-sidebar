@@ -17,7 +17,11 @@ void main() {
 
   test('offers the first language, then the others', () {
     expect(config().choices.take(3), ['es', 'en', 'pt']);
-    expect(config({'languages': ['en', 'ja']}).choices, ['es', 'en', 'ja']);
+    expect(
+        config({
+          'languages': ['en', 'ja']
+        }).choices,
+        ['es', 'en', 'ja']);
     expect(config({'languages': false}).choices, isEmpty);
   });
 
@@ -27,7 +31,11 @@ void main() {
     expect(Language(config()).code, 'es');
     Language(config()).choose('en');
     expect(Language(config()).code, 'en');
-    expect(Language(config({'languages': ['fr']})).on, isFalse);
+    expect(
+        Language(config({
+          'languages': ['fr']
+        })).on,
+        isFalse);
     Language(config()).choose('');
     expect(Language(config()).on, isFalse);
   });

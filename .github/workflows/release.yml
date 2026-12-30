@@ -9,7 +9,12 @@ on:
 permissions: {}
 
 jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
   release:
+    needs: check
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -27,11 +32,6 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version: //p' dart/pubspec.yaml)"
-      - name: Test
-        run: |
-          (cd dart && dart pub get && dart analyze && dart test)
-          scripts/build.sh
-          tests/setup.sh
       - name: Build the package
         run: scripts/release.sh
       - name: Sign

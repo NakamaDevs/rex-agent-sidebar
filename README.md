@@ -169,6 +169,17 @@ git clone https://github.com/NakamaDevs/rex-agent-sidebar ~/.config/rex/rex-agen
 
 This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart test` in `dart/`.
 
+## Tests
+
+```sh
+scripts/build.sh
+(cd dart && dart test)   # the parts
+tests/e2e.py             # the sidebar in Rex, with a scripted agent
+tests/e2e.py live        # the same with real Claude Code and Codex
+```
+
+The end-to-end tests run both engines with both agents. They open Rex sessions, click in them, and close them at the end. `live` uses your Claude and Codex accounts.
+
 ## License
 
 [MIT](LICENSE), by Nakama Devs. The screenshots are drawn from the real output of a demo session.

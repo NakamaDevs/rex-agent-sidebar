@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+"""End-to-end tests: the sidebar in real Rex panes, with simulated clicks.
+
+  tests/e2e.py          replay: a scripted agent, so no model is used
+  tests/e2e.py live     real Claude Code and Codex, which uses your accounts
+  tests/e2e.py all      both
+
+Add words to choose what runs, such as: tests/e2e.py replay codex python
+Run scripts/build.sh first. The sessions close at the end, and your settings
+and conversations are not used. --keep leaves the sessions open.
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REX = shutil.which("rex")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("REX_BLOCK", "REX_SESSION", "CLAUDE"))}
+VIEW = """local o={} for _,w in ipairs(rex.session.view{}.windows) do
+for _,l in ipairs(w.layers) do for _,b in ipairs(l.blocks or {}) do
+o[#o+1]={id=b.block_id,label=b.label or ""} end end end return o"""
+SPLIT = """local _,err=rex.session.new_split{anchor_id=rex.args.anchor,direction="horizontal",
+side="before",ratio=0.5,focus=false,layout=rex.layout.block{
+flavor="com.superlogical.terminal.shell",label="e2e sidebar",
+options={command=rex.args.command}}} if err~=nil then error(err,0) end"""
+
+
+def rex(*args):
+    r = subprocess.run([REX, *args], capture_output=True, text=True, env=ENV, timeout=20)
+    return r.stdout if r.returncode == 0 else ""
+
+
+def until(check, seconds=8):
+    end = time.monotonic() + seconds
+    while True:
+        value = check()
+        if value or time.monotonic() > end:
+            return value
+        time.sleep(.2)
+
+
+class Session:
+    """A Rex session with panes to read and click."""
+
+    def __init__(self, label, cwd, command):
+        out = rex("new", label, "--keep-open", "--cwd", str(cwd), "--shell", "none",
+                  "--json", "--", *command)
+        self.id = re.search(r"session:[0-9a-f-]+", out)[0]
+        self.first = until(lambda: self.panes() and self.panes()[0]["id"])
+
+    def panes(self):
+        try:
+            return json.loads(rex("do", "-s", self.id, "-e", VIEW))
+        except ValueError:
+            return []
+
+    def pane(self, label):
+        return next((p["id"] for p in self.panes() if p["label"].startswith(label)), None)
+
+    def screen(self, pane, form="text"):
+        text = rex("capture", "-s", self.id, "-b", pane, "--format=" + form)
+        return re.sub("[\U0010eeee\u0300-\u036f\u0483-\u0487]", "", text) if form == "text" else text
+
+    def raw(self, pane):
+        return rex("capture", "-s", self.id, "-b", pane, "--format=text")
+
+    def send(self, pane, text):
+        rex("block", "call", "-s", self.id, "-b", pane, "write", json.dumps({"data": text}))
+
+    def click(self, pane, word, times=1, option=False):
+        lines = self.raw(pane).split("\n")
+        y = max((i for i, line in enumerate(lines) if word in line), default=None)
+        assert y is not None, "not on screen: " + word
+        x, button = lines[y].index(word) + 2, 8 if option else 0
+        for _ in range(times):
+            self.send(pane, "\033[<%d;%d;%dM\033[<%d;%d;%dm" % (button, x, y + 1, button, x, y + 1))
+
+    def kill(self):
+        rex("kill", self.id)
+
+
+class Checks:
+    def __init__(self, name):
+        self.name, self.failed, self.count = name, [], 0
+
+    def __call__(self, what, ok, seen=""):
+        self.count += 1
+        if not ok:
+            self.failed.append((what, seen))
+        print("%s %-14s %s" % ("ok  " if ok else "FAIL", self.name, what), flush=True)
+        return ok
+
+
+def png(size=24):
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+    rows = b"".join(b"\0" + b"\xd0\x40\x40" * size for _ in range(size))
+    return base64.b64encode(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(
+        ">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")).decode()
+
+
+# The scripted agent.
+
+class Agent:
+    """Writes what an agent would write: its transcript, status and screen."""
+    app = program = name = ""
+
+    def __init__(self, folder):
+        self.folder, self.calls = folder, 0
+        self.answers = []
+        self.state("working")
+        self.screen("")
+
+    def now(self):
+        return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    def write(self, *records):
+        with open(self.file, "a") as f:
+            for r in records:
+                f.write(json.dumps({"timestamp": self.now(), **r}) + "\n")
+
+    def put(self, name, text):
+        new = self.folder / (name + ".new")
+        new.write_text(text)
+        new.rename(self.folder / name)
+
+    def screen(self, text):
+        self.put("screen", text)
+
+    def state(self, state, **more):
+        self.put("program_status", json.dumps({"records": [
+            {"app": self.app, "state": state, "updated_at": self.now(),
+             "owner": {"pid": os.getpid()}, **more}]}))
+
+
+class ClaudeAgent(Agent):
+    app, name = "claude-code", "Claude"
+
+    def __init__(self, folder):
+        project = folder / "claude/projects/demo"
+        project.mkdir(parents=True)
+        self.file = project / "11111111-2222-3333-4444-555555555555.jsonl"
+        self.file.touch()
+        super().__init__(folder)
+        self.put("program_resume_records", json.dumps({"records": [
+            {"program": "claude", "program_path": str(folder / "bin/claude"),
+             "command": ["claude", "--resume", self.file.stem]}]}))
+
+    def user(self, text, image=None):
+        blocks = [{"type": "text", "text": text}]
+        if image:
+            blocks.append({"type": "image", "source": {
+                "type": "base64", "media_type": "image/png", "data": image}})
+        self.write({"type": "user", "origin": {"kind": "human"}, "message": {"content": blocks}})
+
+    def queued(self, text, kind="human"):
+        self.write({"type": "attachment", "isSidechain": False, "attachment": {
+            "type": "queued_command", "prompt": text, "origin": {"kind": kind}}})
+
+    def say(self, text):
+        self.write({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+
+    def result(self, key, output, failed=False):
+        self.write({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": key, "content": output, "is_error": failed}]}})
+
+    def call(self, command):
+        self.calls += 1
+        key = "call-%d" % self.calls
+        self.write({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": key, "name": "Bash", "input": {"command": command}}]}})
+        return key
+
+    def run(self, command, output):
+        self.result(self.call(command), output)
+
+    def ask(self, command):
+        self.key = self.call(command)
+        self.state("blocked", msg="approve Bash: " + command)
+
+    def approve(self):
+        self.state("working")   # the output comes later
+
+    def deny(self):
+        self.result(self.key, "The user doesn't want to proceed with this tool use.", True)
+        self.state("done")
+
+
+class CodexAgent(Agent):
+    app, name = "codex", "Codex"
+
+    def __init__(self, folder):
+        self.file = folder / "rollout-2026-01-01T00-00-00-e2e.jsonl"
+        self.write({"type": "session_meta", "payload": {"id": "e2e", "source": "cli"}})
+        self.open = open(self.file, "a")   # Codex keeps it open, which is how it is found
+        super().__init__(folder)
+        self.put("program_resume_records", '{"records": []}')
+
+    def item(self, **item):
+        self.calls += 1
+        self.write({"type": "event_msg", "payload": {
+            "type": "item_completed", "item": {"id": "item-%d" % self.calls, **item}}})
+
+    def user(self, text, image=None):
+        content = [{"type": "text", "text": text}]
+        if image:
+            content.append({"type": "image", "image_url": "data:image/png;base64," + image})
+        self.item(type="UserMessage", content=content)
+
+    def queued(self, text, kind="human"):
+        if kind == "human":
+            self.user(text)
+
+    def say(self, text):
+        self.item(type="AgentMessage", content=[{"type": "Text", "text": text}])
+
+    def run(self, command, output):
+        self.item(type="CommandExecution", status="completed", exit_code=0,
+                  command=["/bin/zsh", "-lc", command], aggregated_output=output)
+
+    def ask(self, command):
+        self.screen("\n".join(self.answers + [
+            "", "  Would you like to run the following command?", "", "  $ " + command, "",
+            "› 1. Yes, proceed (y)", "  2. No, and tell Codex what to do differently (esc)"]))
+        self.state("blocked")
+
+    def approve(self):
+        self.answers.append("✔ You approved codex to run it")
+        self.screen("\n".join(self.answers))
+        self.state("working")
+
+    def deny(self):
+        self.answers.append("✗ You canceled the request to run it")
+        self.screen("\n".join(self.answers))
+        self.state("done")
+
+
+FAKE_REX = """#!/bin/sh
+# Answers for the scripted agent. Everything else goes to the real rex.
+case "$1 $2" in
+  "block call") [ ! -e "%(folder)s/gone" ] || exit 1; exec cat "%(folder)s/$5" ;;
+  "capture -b") exec cat "%(folder)s/screen" ;;
+esac
+exec "%(rex)s" "$@"
+"""
+FAKE_CLAUDE = """#!%s
+import re, sys
+text = sys.stdin.read()
+if "Translate each message" in " ".join(sys.argv):
+    for key, said in re.findall(r'<message id="(\\d+)">(.*?)</message>', text, re.S):
+        print('<message id="%%s">ES %%s</message>' %% (key, said))
+else:
+    print("**In short:** Explained by the test.\\n\\n**Steps**\\n1. One step.\\n\\n**Careful:** Nothing.")
+""" % sys.executable
+
+
+def config(folder, model="test"):
+    return json.dumps({
+        "explain": True, "language": "es", "translator": "claude", "model": model,
+        "icons": str(ROOT / "icons"), "data": str(folder / "data"), "key": "KEY",
+        "help": {"en": "The settings of the test", "es": "Los ajustes de la prueba"}})
+
+
+def engine_command(engine):
+    return ([str(ROOT / "bin/agent-sidebar")] if engine == "dart"
+            else [sys.executable, "-B", str(ROOT / "python/agent_sidebar.py")])
+
+
+def replay(name, engine, keep):
+    check = Checks(name + " " + engine)
+    folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-e2e-")).resolve()
+    (folder / "bin").mkdir()
+    for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE)):
+        (folder / "bin" / program).write_text(text)
+        (folder / "bin" / program).chmod(0o755)
+    agent = {"claude": ClaudeAgent, "codex": CodexAgent}[name](folder)
+    agent.user("Please find the green lamp")
+    agent.say("I look in the kitchen first.")
+    agent.run("echo noise-command", "noise-output")
+    s = Session("e2e %s %s" % (name, engine), folder, [
+        "/usr/bin/env", "PATH=%s:%s" % (folder / "bin", os.environ["PATH"]),
+        "CLAUDE_CONFIG_DIR=%s" % (folder / "claude"), *engine_command(engine),
+        "sidebar", "test", "messages", "--config", config(folder)])
+    pane = s.first
+    see = lambda: s.screen(pane)
+    shows = lambda *words, t=8: until(lambda: all(w in see() for w in words), t)
+    popup = lambda: s.pane("agent popup")
+
+    def pop_up_shows(word):
+        ok = until(lambda: popup() and word in s.screen(popup()), 6)
+        if popup():
+            s.send(popup(), "\033")
+        return ok and until(lambda: not popup(), 5)
+
+    try:
+        check("shows the messages of both", shows("green lamp", "kitchen first"), see())
+        check("hides the tools", "noise" not in see(), see())
+        check("shows the shortcut", "KEY show/hide" in see(), see())
+
+        agent.say("Found it on the table.")
+        check("adds a new message", shows("on the table"), see())
+        agent.queued("Also clean the red cup")
+        check("adds a message sent while it works", shows("the red cup"), see())
+        if name == "claude":
+            agent.queued("<notice>machine-made</notice>", "task-notification")
+            agent.say("After the notice.")
+            check("skips notices nobody typed",
+                  shows("After the notice") and "machine-made" not in see(), see())
+
+        s.click(pane, "Show tools")
+        check("button shows the tools", shows("noise-command", "noise-output", "Hide tools"), see())
+        s.click(pane, "Hide tools")
+        check("button hides the tools", until(lambda: "noise" not in see()), see())
+
+        s.click(pane, "on the table")
+        time.sleep(1.2)
+        check("one click opens nothing", not popup())
+        s.click(pane, "on the table", times=2)
+        check("double click opens the message", pop_up_shows("on the table"))
+        s.click(pane, "on the table", option=True)
+        check("option click opens the message", pop_up_shows("on the table"))
+        s.click(pane, "show/hide")
+        check("the shortcut opens the help", pop_up_shows("settings of the test"))
+
+        agent.user("Look at this picture", png())
+        check("names an image", shows("1 image"), see())
+        s.click(pane, "1 image", times=2)
+        check("double click opens the image", until(
+            lambda: popup() and "Esc to close" in s.screen(popup())
+            and "could not be shown" not in s.screen(popup()), 6))
+        if popup():
+            s.send(popup(), "\033")
+            until(lambda: not popup(), 5)
+
+        agent.say("Shall I paint every one of the wooden chairs in the garden "
+                  "blue, or do you want to keep the natural color of all of them "
+                  "for the rest of the summer?")
+        shows("of the summer?")
+        page = s.screen(pane, "html")
+        color = lambda word: re.findall(r"<[^>]*>", page.split(word)[0])[-1]
+        check("a question has one color on all its lines",
+              color("Shall I") == color("the summer") != color("on the table"),
+              "%s %s %s" % (color("Shall I"), color("the summer"), color("on the table")))
+
+        agent.ask("make first-test")
+        check("explains a request", shows(agent.name + " asks to", "first-test",
+                                          "Explained by the test", "Careful:"), see())
+        check("says that the agent waits", shows(agent.name + " is waiting for you"), see())
+        agent.approve()
+        check("shows that it was approved", shows("✓ Approved"), see())
+        agent.ask("make second-test")
+        shows("second-test", "is waiting for you")
+        until(lambda: see().count("Explained by the test") > 1)
+        agent.deny()
+        check("shows that it was denied", shows("✗ Denied"), see())
+        check("keeps the first answer", "✓ Approved" in see(), see())
+        check("stops saying that it waits", until(lambda: "is waiting" not in see()), see())
+
+        s.click(pane, "Español")
+        check("translates", shows("ES Bash: make first-test", "En resumen:", "Cuidado:", "✗ Rechazado", "English"), see())
+        agent.ask("make third-test")
+        check("explains in Spanish", shows(agent.name + " pide permiso para", "third-test",
+                                           "En resumen:", "Pasos", "Cuidado:"), see())
+        agent.approve()
+        shows("✓ Aprobado")
+        s.click(pane, "English")
+        check("goes back to English", until(
+            lambda: "ES Bash" not in see() and "✗ Denied" in see()), see())
+
+        (folder / "gone").touch()
+        check("closes when the agent is gone", until(lambda: not s.pane("") or not see().strip(), 20))
+    except Exception as e:  # noqa: BLE001  (one bad run must not hide the others)
+        check("ran to the end", False, repr(e) + "\n" + see())
+    finally:
+        if not keep:
+            s.kill()
+            shutil.rmtree(folder, ignore_errors=True)
+    return check
+
+
+# Real agents.
+
+def live(name, engine, keep):
+    check = Checks(name + " live " + engine)
+    folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-live-")).resolve()
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    if name == "claude":
+        command = ["claude", "--permission-mode", "default", "--model", "haiku",
+                   "--strict-mcp-config", "--setting-sources", "user"]
+    else:
+        command = ["codex", "-c", 'projects."%s".trust_level="trusted"' % folder,
+                   "-c", 'approvals_reviewer="user"', "-a", "on-request", "-s", "read-only"]
+    s = Session("e2e live %s %s" % (name, engine), folder, [shutil.which(command[0]), *command[1:]])
+    agent = s.first
+    status = lambda: rex("block", "call", "-s", s.id, "-b", agent, "program_status")
+    bar = lambda: s.pane("e2e sidebar")
+    see = lambda: s.screen(bar()) if bar() else ""
+    try:
+        ready = {"claude": "❯", "codex": "Ask Codex"}[name]
+        for _ in range(25):
+            text = s.screen(agent)
+            if "rust this folder" in text or "o you trust" in text:
+                if name == "claude" and "❯ Yes" not in text and "❯ 1. Yes" not in text:
+                    s.send(agent, "\033[B")
+                    time.sleep(.5)
+                    if "Yes" not in (re.search("❯.*", s.screen(agent)) or [""])[0]:
+                        continue
+                s.send(agent, "\r")
+            elif "Update available" in text and "Skip" in text:
+                s.send(agent, "\033")
+            elif "Hooks need review" in text:
+                s.send(agent, "3")
+                time.sleep(.5)
+                if "Hooks need review" in s.screen(agent):
+                    s.send(agent, "\r")
+            elif ready in text:
+                break
+            time.sleep(1)
+        if not check("the agent starts", ready in s.screen(agent), s.screen(agent)):
+            return check
+
+        def tell(text):
+            s.send(agent, text)
+            time.sleep(.6)
+            s.send(agent, "\r")
+
+        # Codex tries its sandbox first, and does not always ask by itself.
+        how = {"claude": "", "codex": " Request approval to run it outside the sandbox."}[name]
+        tell("Run exactly this command and nothing else: touch first.txt ." + how
+             + " After it, answer only with the word pineapple.")
+        if not check("asks for permission", until(lambda: '"blocked"' in status(), 45),
+                     s.screen(agent)):
+            return check
+        rex("do", "-s", s.id, "-e", SPLIT, "--args", json.dumps({
+            "anchor": agent, "command": [*engine_command(engine), "sidebar", agent, "messages",
+                                         "--config", config(folder, "haiku")]}))
+        check("opens next to the agent", until(bar))
+        check("shows the request", until(lambda: "asks to" in see() and "first.txt" in see(), 15), see())
+        check("explains it", until(lambda: "In short" in see() and "Careful" in see(), 40), see())
+        s.send(agent, {"claude": "1", "codex": "y"}[name])
+        check("shows that it was approved", until(lambda: "✓ Approved" in see(), 10), see())
+        check("shows the answer", until(lambda: "pineapple" in see().split("Approved")[-1], 40), see())
+        check("the command ran", (folder / "first.txt").exists())
+        until(lambda: '"working"' not in status() and '"blocked"' not in status(), 10)
+        tell("Now run exactly: touch second.txt ." + how)
+        if not check("asks again", until(lambda: '"blocked"' in status(), 45), s.screen(agent)):
+            return check
+        check("shows the second request",
+              until(lambda: "second.txt" in see().split("asks to")[-1][:80], 20), see())
+        s.send(agent, "\033")
+        check("shows that it was denied", until(lambda: "✗ Denied" in see(), 12), see())
+        check("the denied command did not run", not (folder / "second.txt").exists())
+    except Exception as e:  # noqa: BLE001
+        check("ran to the end", False, repr(e))
+    finally:
+        if not keep:
+            s.kill()
+            time.sleep(1.5)
+            remove_conversations(folder)
+            shutil.rmtree(folder, ignore_errors=True)
+    return check
+
+
+def remove_conversations(folder):
+    """Deletes only the conversations that ran in the folder of the test."""
+    project = Path.home() / ".claude/projects" / re.sub("[^A-Za-z0-9]", "-", str(folder))
+    if "agent-sidebar-live-" in project.name:
+        shutil.rmtree(project, ignore_errors=True)
+    day = Path.home() / ".codex/sessions" / datetime.now().strftime("%Y/%m/%d")
+    for file in day.glob("rollout-*.jsonl"):
+        try:
+            with open(file) as f:
+                if json.loads(f.readline())["payload"].get("cwd") == str(folder):
+                    file.unlink()
+        except (OSError, ValueError, KeyError):
+            pass
+
+
+def remove_trust():
+    """Deletes what Codex noted in its settings about the folders of the test."""
+    path = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
+    if path.exists():
+        old = path.read_text()
+        new = re.sub(r'\[projects\."[^"\n]*/agent-sidebar-live-[^"\n]*"\]\n'
+                     r'trust_level = "trusted"\n\n?', "", old)
+        if new != old:
+            path.write_text(new)
+
+
+def main():
+    words = sys.argv[1:]
+    if "-h" in words or "--help" in words:
+        sys.exit(__doc__)
+    if not REX or not rex("ls"):
+        sys.exit("These tests need Rex, with its server running.")
+    keep = "--keep" in words
+    pick = lambda names: [n for n in names if n in words] or names
+    kinds = ["replay", "live"] if "all" in words else pick(["replay", "live"])
+    if not {"replay", "live", "all"} & set(words):
+        kinds = ["replay"]
+    runs = [(kind, agent, engine) for kind in kinds for agent in pick(["claude", "codex"])
+            for engine in pick(["dart", "python"])]
+    start = time.monotonic()
+    with ThreadPoolExecutor(4) as pool:
+        done = list(pool.map(
+            lambda r: {"replay": replay, "live": live}[r[0]](r[1], r[2], keep), runs))
+    if "live" in kinds:
+        remove_trust()
+    failed = [(c.name, *f) for c in done for f in c.failed]
+    for name, what, seen in failed:
+        print("\n--- %s: %s\n%s" % (name, what, "\n".join(
+            line for line in str(seen).split("\n") if line.strip())[-2500:]))
+    print("\n%d checks, %d failed, %.0f s" % (
+        sum(c.count for c in done), len(failed), time.monotonic() - start))
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()

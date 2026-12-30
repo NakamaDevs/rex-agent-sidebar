@@ -162,6 +162,14 @@ def codex_answers(screen):
     return [mark in "✔✓" for mark in re.findall(r"^\s*([✔✓✗✘]) You ", screen, re.M)]
 
 
+def spanish_headings(text):
+    """The headings in Spanish. The model can leave them in English."""
+    for one, other in (("**In short:**", "**En resumen:**"), ("**Steps**", "**Pasos**"),
+                       ("**Careful:**", "**Cuidado:**")):
+        text = text.replace(one, other, 1)
+    return text
+
+
 class Explanation:
     """A running request. poll() gives None until there is an answer."""
 
@@ -188,10 +196,7 @@ class Explanation:
         if not worked:
             return "No explanation this time. Read the command in %s's pane." % config.agent
         if self.spanish:
-            # The model can leave the headings in English.
-            for one, other in (("**In short:**", "**En resumen:**"), ("**Steps**", "**Pasos**"),
-                               ("**Careful:**", "**Cuidado:**")):
-                text = text.replace(one, other, 1)
+            text = spanish_headings(text)
         if self.cut:
             text += "\n\n**The action is very long. Its last part was not read.**"
         return text

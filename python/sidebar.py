@@ -480,6 +480,8 @@ def translated(item):
     kind, data = item
     new = translation.of(text)
     if kind == "approval":
+        if config.LANGUAGE == "es":
+            new = explain.spanish_headings(new)
         return kind, {**data, "text": new}
     return kind, (new, *data[1:]) if isinstance(data, tuple) else new
 

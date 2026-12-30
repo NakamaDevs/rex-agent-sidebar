@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'config.dart';
+import 'explain.dart' show spanishHeadings;
 import 'images.dart';
 import 'item.dart';
 import 'pager.dart';
@@ -76,7 +77,10 @@ Future<void> runSidebar(String block, Config config,
   /// The item as it shows, translated if that is ready.
   Item shown(Item item) {
     final by = item.kind == Kind.approval ? explained : translator;
-    final text = language.on ? by.known[item.text] : null;
+    var text = language.on ? by.known[item.text] : null;
+    if (text != null && item.kind == Kind.approval && config.language == 'es') {
+      text = spanishHeadings(text);
+    }
     return item.isTool || text == null ? item : item.copy(text: text);
   }
 

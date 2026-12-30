@@ -19,6 +19,7 @@ import config
 import explain
 import highlight as hl
 from pager import Pager, fold
+from selection import AT_SPACE
 from translate import label as say, translation
 
 KEEP = 300          # messages kept on screen
@@ -79,7 +80,7 @@ def wrap(text, first, rest, columns):
             continue
         w = width(tok)
         if not empty and used + w > columns:
-            lines.append(line + (LINK_END if link else "") + (RESET if style else ""))
+            lines.append(line + (LINK_END if link else "") + (RESET if style else "") + AT_SPACE)
             line, used = rest + style + link, width(rest)
         # A word longer than the line is cut later, by fold().
         line += tok
@@ -328,9 +329,9 @@ def render(kind, text, columns, icons=()):
     if who in icons:
         columns = max(20, columns - 3)  # the text starts 3 columns further right
     if kind == "you":
-        lines = wrap(" ".join(text.split()), DIM + "❯ ", "  ", columns)
-        if len(lines) > 3:
-            lines = lines[:3] + [say("  … double-click to read it all")]
+        lines = []
+        for line in text.strip().split("\n"):
+            lines += wrap(line.strip(), "  " if lines else DIM + "❯ ", "  ", columns)
         if images:
             lines.append("  " + image_label(images))
         if who in icons:
@@ -907,7 +908,7 @@ def run(block, tools):
             translation.want([text for item in seen.values() if (text := words(item))
                               and (item[0] == "approval") == requests], requests)
 
-    with Pager(mouse=True) as pager:
+    with Pager(say) as pager:
         reader.follow_session()
         reader.read_new()
         bar()

@@ -10,11 +10,14 @@ import termios
 import time
 import unicodedata
 
+from selection import IN_WORD, copy, marked, selected_text
+
 RESET = "\033[0m"
 PIECE = re.compile(r"\033\[[0-9;]*[mK]|\033\]8;;[^\033]*\033\\|[^\033]+|\033")
 MARGIN = re.compile(r"(?:\033\[[0-9;]*[mK])*( *)")
 MOUSE = re.compile(rb"\033\[<(\d+);(\d+);(\d+)([Mm])")
 DOUBLE_CLICK = 0.5  # seconds
+NOTICE = 3          # seconds that the note about a copy stays
 KEYS = {b"\033[A": "up", b"\033OA": "up", b"k": "up", b"\033[B": "down", b"\033OB": "down",
         b"j": "down", b"\033[5~": "pgup", b"b": "pgup", b"\033[6~": "pgdn", b" ": "pgdn",
         b"\033[H": "home", b"\033OH": "home", b"g": "home", b"\033[F": "end",
@@ -45,7 +48,7 @@ def fold(line, columns):
             w = (0 if unicodedata.combining(c) else
                  2 if unicodedata.east_asian_width(c) in "WF" else 1)
             if used + w > columns:
-                rows.append((row, used, style))
+                rows.append((row + IN_WORD, used, style))
                 row, used = " " * margin + style, margin
             row += c
             used += w
@@ -59,17 +62,20 @@ def fold(line, columns):
 
 class Pager:
     """Rows of (text, tag) with scrolling. It stays at the end while the
-    user has not scrolled up. mouse=True reports clicks; otherwise the
-    terminal keeps its own text selection and the wheel still scrolls."""
+    user has not scrolled up. Text selected with the mouse is copied."""
 
-    def __init__(self, mouse):
-        self.mouse, self.rows, self.top, self.follow = mouse, [], 0, True
+    def __init__(self, say=lambda text: text):
+        self.say, self.rows, self.top, self.follow = say, [], 0, True
         self.note, self.buffer, self.pressed, self.resized = "", b"", None, False
         self.hint = ""        # shown when there is no note; a click is the "help" button
         self.fd = sys.stdin.fileno()
         self.buttons = []     # (name, text) at the right of the bottom row
         self.clicked = None, 0  # the last item clicked, and when
         self.escaped = False  # whether the last "quit" was Esc
+        # The selection: two (row, column) and the rows it had.
+        self.anchor = self.head = None
+        self.chosen, self.dragging, self.edge, self.followed = [], False, 0, True
+        self.notice, self.notice_end = "", 0
 
     def __enter__(self):
         self.saved = termios.tcgetattr(self.fd)
@@ -79,12 +85,12 @@ class Pager:
         signal.signal(signal.SIGWINCH, lambda *_: setattr(self, "resized", True))
         signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
         self.write("\033[?1049h\033[?25l\033[?7l"
-                   + ("\033[?1000h\033[?1006h" if self.mouse else "\033[?1007h"))
+                   "\033[?1002h\033[?1006h")
         return self
 
     def __exit__(self, *_):
         try:
-            self.write("\033[?1000l\033[?1006l\033[?1007l\033[?7h\033[?25h\033[?1049l")
+            self.write("\033[?1002l\033[?1006l\033[?7h\033[?25h\033[?1049l")
             termios.tcsetattr(self.fd, termios.TCSANOW, self.saved)
         except OSError:
             pass  # the pane is already closed
@@ -116,22 +122,72 @@ class Pager:
 
     def draw(self):
         end, height = self.clamp(), self.height()
+        if self.head and self.rows_between() != self.chosen:
+            self.anchor, self.head, self.dragging = None, None, False  # other rows now
         out = ["\033[?2026h"]
         for y in range(height):
             i = self.top + y
             out.append("\033[%d;1H%s\033[K%s" % (
-                y + 1, RESET, self.rows[i][0] if i < len(self.rows) else ""))
+                y + 1, RESET, self.row(i) if i < len(self.rows) else ""))
         if self.note or self.buttons:
             text = self.note if self.follow or not end else self.note + "  (End: ↓)"
             text = text if self.note else self.hint
-            text = text[:max(0, self.button_places()[0][0] - 2)]
+            room = self.notice_place() if self.notice else self.button_places()[0][0]
+            text = text[:max(0, room - 2)]
             out.append("\033[%d;1H%s\033[K%s%s%s" % (
                 height + 1, RESET, "\033[1;33m" if self.note else "\033[2m", text, RESET))
             for x, _, name in self.button_places()[:-1]:
                 out.append("\033[%d;%dH\033[7m%s%s" % (
                     height + 1, x, dict(self.buttons)[name], RESET))
+        if self.notice:
+            out.append("\033[%d;%dH\033[1;32m%s%s" % (
+                self.size()[0], self.notice_place(), self.notice, RESET))
         out.append("\033[?2026l")
         self.write("".join(out))
+
+    def notice_place(self):
+        """The column of the notice: the center, or left of the buttons."""
+        n = len(self.notice)
+        return max(1, min((self.size()[1] - n) // 2 + 1, self.button_places()[0][0] - n - 1))
+
+    def ends(self):
+        return sorted((self.anchor, self.head))
+
+    def rows_between(self):
+        (first, _), (last, _) = self.ends()
+        return [text for text, _ in self.rows[first:last + 1]]
+
+    def row(self, i):
+        text = self.rows[i][0]
+        if not self.head:
+            return text
+        (first, left), (last, right) = self.ends()
+        if not first <= i <= last:
+            return text
+        return marked(text, left if i == first else 0, right if i == last else 1 << 30)
+
+    def drag(self, x, y):
+        """Select up to a cell. At the top or the bottom the rows move."""
+        place = min(self.top + max(0, min(y, self.height() - 1)), len(self.rows) - 1), x
+        if not self.dragging:
+            if place == self.anchor:
+                return False
+            self.dragging, self.followed, self.follow = True, self.follow, False
+        self.edge = -1 if y <= 0 else 1 if y >= self.height() else 0
+        self.drag_x, self.head = x, place
+        self.chosen = self.rows_between()
+        return True
+
+    def drop(self):
+        """The end of a selection: copy it."""
+        self.dragging, self.edge, self.follow = False, 0, self.followed
+        self.clicked = None, 0
+        (_, left), (_, right) = self.ends()
+        text = selected_text(self.chosen, left, right, self.size()[1])
+        if text.strip() and copy(text):
+            self.notice = (self.say("✓ 1 character copied") if len(text) == 1
+                           else self.say("✓ %d characters copied") % len(text))
+            self.notice_end = time.monotonic() + NOTICE
 
     def button_places(self):
         """(first column, last column, name) of each button, then the end."""
@@ -146,11 +202,20 @@ class Pager:
         self.follow = False
         self.top += by
         self.follow = self.top >= self.clamp()
+        if self.dragging:
+            self.followed, self.follow = self.follow, False
 
     def read(self, timeout):
         """Handle input. Returns events: "quit", ("open", tag) for a
         double click or a click with Option, or ("button", name)."""
-        if not select.select([self.fd], [], [], timeout)[0]:
+        if self.notice and time.monotonic() > self.notice_end:
+            self.notice = ""
+            self.draw()
+        if not select.select([self.fd], [], [], 0.05 if self.edge else timeout)[0]:
+            if self.edge:
+                self.scroll(self.edge)
+                self.drag(self.drag_x, 0 if self.edge < 0 else self.height())
+                self.draw()
             # A lone Esc is a key; Esc with more behind it is a sequence.
             if self.buffer == b"\033":
                 self.buffer, self.escaped = b"", True
@@ -169,8 +234,17 @@ class Pager:
                 if button in (64, 65):
                     self.scroll(-3 if button == 64 else 3)
                     moved = True
+                elif button in (32, 40) and down:
+                    if self.anchor:
+                        moved |= self.drag(x - 1, y)
                 elif button in (0, 8) and down:
-                    self.pressed = y
+                    moved |= self.head is not None
+                    self.pressed, self.head = y, None
+                    i = self.top + y
+                    self.anchor = (i, x - 1) if y < self.height() and i < len(self.rows) else None
+                elif button in (0, 8) and self.dragging:
+                    self.drop()
+                    self.pressed, moved = None, True
                 elif button in (0, 8):
                     i = self.top + y
                     if self.pressed == y and y < self.height() and i < len(self.rows):

@@ -11,7 +11,7 @@ void main() {
   final one = Item(Kind.agent, 'one'), two = Item(Kind.agent, 'two');
 
   setUp(() {
-    pager = Pager(mouse: true)..rows = [('one', one), ('two', two), ('', null)];
+    pager = Pager(copy: (_) async => true)..rows = [('one', one), ('two', two), ('', null)];
     events = [];
     pager.events.listen(events.add);
   });

@@ -74,7 +74,7 @@ def run(path):
     cm.MAX_LINES = 50_000
     pictures = [png(i) for i in item["images"]]
 
-    with Pager(mouse=False) as pager:
+    with Pager(label) as pager:
         def layout():
             columns = pager.size()[1]
             lines = [cm.DIM + label("  Esc to close") + RESET, ""]

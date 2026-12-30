@@ -63,7 +63,7 @@ Future<void> runSidebar(String block, Config config,
     {required bool onlyTools}) async {
   final reader = Reader(block, config, onlyTools: onlyTools);
   final language = Language(config);
-  final pager = Pager(mouse: true);
+  final pager = Pager(say: language.say);
   var icons = loadIcons(config);
   final renderer = Renderer(icons: icons.keys.toSet(), say: language.say);
   final end = Completer<void>();
@@ -275,7 +275,7 @@ Future<void> runPopup(String path, Config config) async {
   final pictures = [for (final i in data['images'] as List) Picture.read(i as String)];
   final language = Language(config);
   final renderer = Renderer(maxLines: 50000, say: language.say);
-  final pager = Pager(mouse: false)..follow = false;
+  final pager = Pager(say: language.say)..follow = false;
   final end = Completer<void>();
 
   void layout() {

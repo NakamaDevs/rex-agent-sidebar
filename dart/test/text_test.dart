@@ -23,7 +23,7 @@ void main() {
     final text = List.generate(60, (i) => 'word$i').join(' ');
     final lines = wrap(text, '  ', '  ', 30);
     expect(lines.map(width), everyElement(lessThanOrEqualTo(30)));
-    expect(lines.map((l) => l.trim()).join(' '), text);
+    expect(lines.map((l) => l.replaceAll(atSpace, '').trim()).join(' '), text);
   });
 
   test('fold keeps the margin, the style and all the text', () {

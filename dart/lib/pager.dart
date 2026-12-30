@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'item.dart';
+import 'selection.dart';
 import 'text.dart';
 
 sealed class Event {}
@@ -32,12 +33,14 @@ class Press extends Event {
 typedef Row = (String text, Item? item);
 
 /// Rows with scrolling. It stays at the end while the user has not scrolled
-/// up. With [mouse] it reports clicks. Without it the terminal keeps its own
-/// text selection, and the wheel still scrolls.
+/// up. Text that the user selects with the mouse is copied.
 class Pager {
-  Pager({required this.mouse});
+  Pager({String Function(String)? say, this.copy = copyText})
+      : say = say ?? ((text) => text);
 
-  final bool mouse;
+  /// Gives a word of the interface in the current language.
+  final String Function(String) say;
+  final Future<bool> Function(String) copy;
   List<Row> rows = [];
   int top = 0;
   bool follow = true;
@@ -56,6 +59,18 @@ class Pager {
   String _buffer = '';
   int? _pressed;
   Timer? _escape;
+
+  /// The two ends of the selection, and the rows it had.
+  Place? _anchor, _head;
+  List<String> _chosen = const [];
+  bool _dragging = false, _followed = true;
+
+  /// Moves the rows while the mouse is at the top or the bottom.
+  Timer? _edge;
+
+  /// Says for a moment how much was copied.
+  String notice = '';
+  Timer? _noticeEnd;
 
   Stream<Event> get events => _events.stream;
   Stream<void> get resized => _resized.stream;
@@ -78,12 +93,14 @@ class Pager {
           .listen((_) => _events.add(Quit(escape: false))));
     }
     stdout.write('\x1B[?1049h\x1B[?25l\x1B[?7l'
-        '${mouse ? '\x1B[?1000h\x1B[?1006h' : '\x1B[?1007h'}');
+        '\x1B[?1002h\x1B[?1006h');
   }
 
   Future<void> close() async {
+    _edge?.cancel();
+    _noticeEnd?.cancel();
     try {
-      stdout.write('\x1B[?1000l\x1B[?1006l\x1B[?1007l\x1B[?7h\x1B[?25h\x1B[?1049l');
+      stdout.write('\x1B[?1002l\x1B[?1006l\x1B[?7h\x1B[?25h\x1B[?1049l');
       await stdout.flush();
       stdin
         ..lineMode = true
@@ -105,10 +122,13 @@ class Pager {
 
   void draw() {
     final end = _clamp(), out = StringBuffer('\x1B[?2026h');
+    if (_head != null && _between().join('\n') != _chosen.join('\n')) {
+      _unselect(); // there are other rows now
+    }
     for (var y = 0; y < height; y++) {
       final i = top + y;
       out.write('\x1B[${y + 1};1H$reset\x1B[K');
-      if (i < rows.length) out.write(rows[i].$1);
+      if (i < rows.length) out.write(_row(i));
     }
     if (note.isNotEmpty || buttons.isNotEmpty) {
       final places = _places();
@@ -117,14 +137,102 @@ class Pager {
           : follow || end == 0
               ? note
               : '$note  (End: ↓)';
-      final room = max(0, (places.isEmpty ? columns : places.first.$1) - 2);
+      final room = max(0, (notice.isNotEmpty
+              ? _noticePlace
+              : places.isEmpty ? columns : places.first.$1) - 2);
       if (width(text) > room) text = room == 0 ? '' : fold(text, room).first;
       out.write('\x1B[${height + 1};1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
       for (final (i, (first, _, _)) in places.indexed) {
         out.write('\x1B[${height + 1};${first}H\x1B[7m${buttons[i].$2}$reset');
       }
     }
+    if (notice.isNotEmpty) {
+      out.write('\x1B[$lines;${_noticePlace}H\x1B[1;32m$notice$reset');
+    }
     stdout.write(out..write('\x1B[?2026l'));
+  }
+
+  /// The column of the notice: the center, or left of the buttons.
+  int get _noticePlace {
+    final places = _places(), n = width(notice);
+    return max(1, min((columns - n) ~/ 2 + 1,
+        (places.isEmpty ? columns : places.first.$1) - n - 1));
+  }
+
+  (Place, Place) get _ends {
+    final (a, b) = (_anchor!, _head!);
+    return a.$1 < b.$1 || a.$1 == b.$1 && a.$2 <= b.$2 ? (a, b) : (b, a);
+  }
+
+  List<String> _between() {
+    final (first, last) = _ends;
+    return [
+      for (var i = first.$1; i <= last.$1 && i < rows.length; i++) rows[i].$1
+    ];
+  }
+
+  String _row(int i) {
+    if (_head == null) return rows[i].$1;
+    final (first, last) = _ends;
+    if (i < first.$1 || i > last.$1) return rows[i].$1;
+    return marked(rows[i].$1, i == first.$1 ? first.$2 : 0,
+        i == last.$1 ? last.$2 : 1 << 30);
+  }
+
+  void _unselect() {
+    _edge?.cancel();
+    _edge = null;
+    _anchor = _head = null;
+    _dragging = false;
+  }
+
+  /// Selects up to a cell. At the top or the bottom the rows move.
+  bool _drag(int column, int y) {
+    final anchor = _anchor;
+    if (anchor == null || rows.isEmpty) return false;
+    final place = (min(top + y.clamp(0, height - 1), rows.length - 1), column);
+    if (!_dragging) {
+      if (place == anchor) return false;
+      _dragging = true;
+      _followed = follow;
+      follow = false;
+    }
+    _edge?.cancel();
+    _edge = y > 0 && y < height
+        ? null
+        : Timer(const Duration(milliseconds: 50), () {
+            scroll(y <= 0 ? -1 : 1);
+            _drag(column, y);
+            draw();
+          });
+    _head = place;
+    _chosen = _between();
+    return true;
+  }
+
+  /// The end of a selection: copies it.
+  void _drop() {
+    _edge?.cancel();
+    _edge = null;
+    _dragging = false;
+    follow = _followed;
+    _clicked = null;
+    final (first, last) = _ends;
+    final text = selectedText(_chosen, first.$2, last.$2, columns);
+    if (text.trim().isEmpty) return;
+    unawaited(copy(text).then((worked) {
+      if (!worked) return;
+      final n = text.runes.length;
+      notice = n == 1
+          ? say('✓ 1 character copied')
+          : say('✓ %d characters copied').replaceFirst('%d', '$n');
+      draw();
+      _noticeEnd?.cancel();
+      _noticeEnd = Timer(const Duration(seconds: 3), () {
+        notice = '';
+        draw();
+      });
+    }));
   }
 
   /// First column, last column and name of each button.
@@ -140,6 +248,10 @@ class Pager {
     follow = false;
     top += by;
     follow = top >= _clamp();
+    if (_dragging) {
+      _followed = follow;
+      follow = false;
+    }
   }
 
   static const _keys = {
@@ -224,11 +336,20 @@ class Pager {
       scroll(button == 64 ? -3 : 3);
       return true;
     }
+    if (button == 32 || button == 40) return down && _drag(x - 1, y);
     final option = button == 8;
     if (button != 0 && !option) return false;
     if (down) {
+      final had = _head != null;
+      _unselect();
       _pressed = y;
-      return false;
+      if (y < height && top + y < rows.length) _anchor = (top + y, x - 1);
+      return had;
+    }
+    if (_dragging) {
+      _drop();
+      _pressed = null;
+      return true;
     }
     if (_pressed == y) {
       if (y < height) {

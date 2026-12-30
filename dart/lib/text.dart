@@ -97,6 +97,10 @@ String withoutControls(String text, [String by = '']) =>
 String oneLine(String text) =>
     text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
 
+/// At the end of a row that goes on in the next one, after a space or in the
+/// middle of a word. Terminals ignore them. Selected text needs them.
+const atSpace = '\x1B[900m', inWord = '\x1B[901m';
+
 const _linkEnd = '\x1B]8;;\x1B\\';
 
 /// Wraps styled text at spaces. Escape sequences take no space. Each line
@@ -129,7 +133,7 @@ List<String> wrap(String text, String first, String rest, int columns) {
       if (!empty && used + w > columns) {
         if (link.isNotEmpty) line.write(_linkEnd);
         if (style.isNotEmpty) line.write(reset);
-        lines.add(line.toString());
+        lines.add('$line$atSpace');
         line
           ..clear()
           ..write(rest + style + link);
@@ -174,7 +178,7 @@ List<String> fold(String line, int columns) {
     for (final rune in piece.runes) {
       final w = runeWidth(rune);
       if (used + w > columns) {
-        rows.add((row.toString(), used));
+        rows.add(('$row$inWord', used));
         row = StringBuffer(' ' * margin + style);
         used = margin;
       }

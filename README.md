@@ -69,6 +69,7 @@ To update, run the first command again.
 | <kbd>⇧⌘B</kbd> | Show or hide the messages |
 | <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls |
 | Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
+| Drag | Select text. It is copied when you let go, and the bottom row says how much |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
 | <kbd>q</kbd> | Close the sidebar |
 
@@ -121,7 +122,7 @@ The action **Switch Agent Sidebar Engine** changes between Dart and Python, and 
 | Rex server and CLI | 1.1.0-snapshot.3930 |
 | Rex app | 1.0.3-snapshot.2535 |
 | Claude Code | 2.1.358 |
-| Codex CLI | 0.173.0 |
+| Codex CLI | 0.173.0 and 0.180.0 |
 | macOS | 27.2.1, Apple silicon |
 | Python engine | 3.14.7 |
 | Dart SDK, to build | 3.11.5 |

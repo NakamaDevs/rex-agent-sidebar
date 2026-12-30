@@ -343,9 +343,9 @@ class Renderer {
       case Kind.note:
         return '$yellow● $text$reset';
       case Kind.you:
-        var lines = wrap(oneLine(text), '❯ ', '  ', columns);
-        if (lines.length > 3) {
-          lines = [...lines.take(3), say('  … double-click to read it all')];
+        var lines = <String>[];
+        for (final line in text.split('\n')) {
+          lines.addAll(wrap(line.trim(), lines.isEmpty ? '❯ ' : '  ', '  ', columns));
         }
         if (icon) lines[0] = lines[0].substring(2);
         lines = [for (final line in lines) '$dim$line$reset'];

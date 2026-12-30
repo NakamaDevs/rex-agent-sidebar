@@ -86,6 +86,17 @@ class Session:
         for _ in range(times):
             self.send(pane, "\033[<%d;%d;%dM\033[<%d;%d;%dm" % (button, x, y + 1, button, x, y + 1))
 
+    def drag(self, pane, first, last):
+        """Selects from the start of one text to the end of another."""
+        lines = self.raw(pane).split("\n")
+        at = lambda word: max(i for i, line in enumerate(lines) if word in line)
+        cells = lambda s: len(re.sub("[\u0300-\u036f\u0483-\u0487]", "", s))
+        y1, y2 = at(first), at(last)
+        x1 = cells(lines[y1].split(first)[0]) + 1
+        x2 = cells(lines[y2].split(last)[0] + last)
+        self.send(pane, "\033[<0;%d;%dM\033[<32;%d;%dM\033[<32;%d;%dM\033[<0;%d;%dm" % (
+            x1, y1 + 1, x1 + 1, y1 + 1, x2, y2 + 1, x2, y2 + 1))
+
     def kill(self):
         rex("kill", self.id)
 
@@ -116,7 +127,8 @@ def png(size=24):
 
 class Agent:
     """Writes what an agent would write: its transcript, status and screen."""
-    app = program = name = ""
+    app = name = ""
+    pid, process = os.getpid(), None
 
     def __init__(self, folder):
         self.folder, self.calls = folder, 0
@@ -143,7 +155,7 @@ class Agent:
     def state(self, state, **more):
         self.put("program_status", json.dumps({"records": [
             {"app": self.app, "state": state, "updated_at": self.now(),
-             "owner": {"pid": os.getpid()}, **more}]}))
+             "owner": {"pid": self.pid}, **more}]}))
 
 
 class ClaudeAgent(Agent):
@@ -205,7 +217,11 @@ class CodexAgent(Agent):
     def __init__(self, folder):
         self.file = folder / "rollout-2026-01-01T00-00-00-e2e.jsonl"
         self.write({"type": "session_meta", "payload": {"id": "e2e", "source": "cli"}})
-        self.open = open(self.file, "a")   # Codex keeps it open, which is how it is found
+        # Codex keeps it open, which is how the sidebar finds it. Each agent
+        # needs its own process for that.
+        with open(self.file) as f:
+            self.process = subprocess.Popen(["/bin/sleep", "300"], stdin=f)
+        self.pid = self.process.pid
         super().__init__(folder)
         self.put("program_resume_records", '{"records": []}')
 
@@ -283,16 +299,28 @@ def replay(name, engine, keep):
     check = Checks(name + " " + engine)
     folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-e2e-")).resolve()
     (folder / "bin").mkdir()
-    for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE)):
+    for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE),
+                          ("pbcopy", '#!/bin/sh\nexec cat > "%s/clipboard"\n' % folder)):
         (folder / "bin" / program).write_text(text)
         (folder / "bin" / program).chmod(0o755)
     agent = {"claude": ClaudeAgent, "codex": CodexAgent}[name](folder)
     agent.user("Please find the green lamp")
     agent.say("I look in the kitchen first.")
     agent.run("echo noise-command", "noise-output")
+    start = ["/usr/bin/env", "PATH=%s:%s" % (folder / "bin", os.environ["PATH"]),
+             "CLAUDE_CONFIG_DIR=%s" % (folder / "claude"), *engine_command(engine)]
+
+    def copied(expected):
+        """Whether the clipboard of the test has a text, which it then loses."""
+        file = folder / "clipboard"
+        ok = until(lambda: file.exists() and file.read_text() == expected, 4)
+        seen[:] = [file.read_text() if file.exists() else "nothing"]
+        file.unlink(missing_ok=True)
+        return ok
+
+    seen = []
     s = Session("e2e %s %s" % (name, engine), folder, [
-        "/usr/bin/env", "PATH=%s:%s" % (folder / "bin", os.environ["PATH"]),
-        "CLAUDE_CONFIG_DIR=%s" % (folder / "claude"), *engine_command(engine),
+        *start,
         "sidebar", "test", "messages", "--config", config(folder)])
     pane = s.first
     see = lambda: s.screen(pane)
@@ -335,6 +363,20 @@ def replay(name, engine, keep):
         s.click(pane, "show/hide")
         check("the shortcut opens the help", pop_up_shows("settings of the test"))
 
+        s.drag(pane, "on the", "table")
+        check("selected text is copied", copied("on the table"), seen)
+        check("says how much was copied", shows("✓ 12 characters copied"), see())
+        check("a selection opens nothing", not popup())
+        check("the note goes away", until(lambda: "copied" not in see(), 6), see())
+        long = " ".join("word%d" % i for i in range(40))
+        agent.user("Start\nof it " + long + " end-of-mine")
+        check("shows a long message in full", shows("end-of-mine", "word20")
+              and "…" not in see(), see())
+        s.drag(pane, "of it", "end-of-mine")
+        check("wrapped rows are copied as one line", copied("of it " + long + " end-of-mine"), seen)
+        s.drag(pane, "Start", "of it")
+        check("keeps the line breaks of a message", copied("Start\nof it"), seen)
+
         agent.user("Look at this picture", png())
         check("names an image", shows("1 image"), see())
         s.click(pane, "1 image", times=2)
@@ -369,6 +411,10 @@ def replay(name, engine, keep):
         check("keeps the first answer", "✓ Approved" in see(), see())
         check("stops saying that it waits", until(lambda: "is waiting" not in see()), see())
 
+        s.drag(pane, "Explained by", "Careful: Nothing.")
+        check("a request is copied without its bar",
+              copied("Explained by the test.\n\nSteps\n1. One step.\n\nCareful: Nothing."), seen)
+
         s.click(pane, "Español")
         check("translates", shows("ES Bash: make first-test", "En resumen:", "Cuidado:", "✗ Rechazado", "English"), see())
         agent.ask("make third-test")
@@ -380,11 +426,30 @@ def replay(name, engine, keep):
         check("goes back to English", until(
             lambda: "ES Bash" not in see() and "✗ Denied" in see()), see())
 
+        item = folder / "pop"
+        item.mkdir()
+        part = ({"kind": "agent", "text": "Large text to copy"} if engine == "dart"
+                else ["claude", ["Large text to copy", None]])
+        (item / "item.json").write_text(json.dumps(
+            {"parts": [part], "images": [], "agent": agent.name}))
+        large = Session("e2e popup %s %s" % (name, engine), folder,
+                        [*start, "popup", str(item / "item.json"), "--config", config(folder)])
+        try:
+            until(lambda: "Large text" in large.screen(large.first))
+            large.drag(large.first, "Large text", "to copy")
+            check("the pop-up copies too", copied("Large text to copy")
+                  and until(lambda: "18 characters copied" in large.screen(large.first)),
+                  [seen, large.screen(large.first)])
+        finally:
+            large.kill()
+
         (folder / "gone").touch()
         check("closes when the agent is gone", until(lambda: not s.pane("") or not see().strip(), 20))
     except Exception as e:  # noqa: BLE001  (one bad run must not hide the others)
         check("ran to the end", False, repr(e) + "\n" + see())
     finally:
+        if agent.process:
+            agent.process.kill()
         if not keep:
             s.kill()
             shutil.rmtree(folder, ignore_errors=True)
@@ -402,7 +467,8 @@ def live(name, engine, keep):
                    "--strict-mcp-config", "--setting-sources", "user"]
     else:
         command = ["codex", "-c", 'projects."%s".trust_level="trusted"' % folder,
-                   "-c", 'approvals_reviewer="user"', "-a", "on-request", "-s", "read-only"]
+                   "-c", 'approvals_reviewer="user"', "-c", "check_for_update_on_startup=false",
+                   "-a", "on-request", "-s", "read-only"]
     s = Session("e2e live %s %s" % (name, engine), folder, [shutil.which(command[0]), *command[1:]])
     agent = s.first
     status = lambda: rex("block", "call", "-s", s.id, "-b", agent, "program_status")
@@ -410,6 +476,7 @@ def live(name, engine, keep):
     see = lambda: s.screen(bar()) if bar() else ""
     try:
         ready = {"claude": "❯", "codex": "Ask Codex"}[name]
+        calm = False
         for _ in range(25):
             text = s.screen(agent)
             if "rust this folder" in text or "o you trust" in text:
@@ -419,16 +486,19 @@ def live(name, engine, keep):
                     if "Yes" not in (re.search("❯.*", s.screen(agent)) or [""])[0]:
                         continue
                 s.send(agent, "\r")
-            elif "Update available" in text and "Skip" in text:
-                s.send(agent, "\033")
             elif "Hooks need review" in text:
                 s.send(agent, "3")
                 time.sleep(.5)
                 if "Hooks need review" in s.screen(agent):
                     s.send(agent, "\r")
-            elif ready in text:
+            elif ready in text and calm:
                 break
+            # A dialog can still come over the first screen.
+            calm = ready in text
             time.sleep(1)
+        if "Update available" in s.screen(agent) or "Hooks need review" in s.screen(agent):
+            check("no dialog is in the way", False, s.screen(agent))
+            return check
         if not check("the agent starts", ready in s.screen(agent), s.screen(agent)):
             return check
 

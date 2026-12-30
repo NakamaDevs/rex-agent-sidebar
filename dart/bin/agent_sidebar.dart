@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:agent_sidebar/app.dart';
 import 'package:agent_sidebar/config.dart';
 
-const version = '0.1.1';
+const version = '0.2.0';
 const usage = '''
 agent-sidebar $version (Dart)
 

@@ -287,6 +287,16 @@ else:
 """ % sys.executable
 
 
+FAKE_APPLE = """#!%s
+import json, sys
+for line in iter(sys.stdin.readline, ""):
+    ask = json.loads(line)
+    with open("%s/translated", "a") as f:
+        f.write(sys.argv[1] + " " + ask["text"] + "\\n")
+    print(json.dumps({"id": ask["id"], "text": sys.argv[1].upper() + " " + ask["text"]}), flush=True)
+"""
+
+
 def config(folder, model="test"):
     return json.dumps({
         "explain": True, "language": "es", "translator": "claude", "model": model,
@@ -304,6 +314,7 @@ def replay(name, engine, keep):
     folder = Path(tempfile.mkdtemp(prefix="agent-sidebar-e2e-")).resolve()
     (folder / "bin").mkdir()
     for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE),
+                          ("translate", FAKE_APPLE % (sys.executable, folder)),
                           ("pbcopy", '#!/bin/sh\nexec cat > "%s/clipboard"\n' % folder)):
         (folder / "bin" / program).write_text(text)
         (folder / "bin" / program).chmod(0o755)
@@ -371,9 +382,12 @@ def replay(name, engine, keep):
             check("skips notices nobody typed",
                   shows("After the notice") and "machine-made" not in see(), see())
 
-        s.click(pane, "Show tools")
-        check("button shows the tools", shows("noise-command", "noise-output", "Hide tools"), see())
-        s.click(pane, "Hide tools")
+        button = lambda word: re.findall(r"<[^>]*>", s.screen(pane, "html").split(word)[-2])[-1]
+        off = button("Tools")
+        s.click(pane, "Tools")
+        check("button shows the tools", shows("noise-command", "noise-output"), see())
+        check("the button has another color while it is on", button("Tools") != off, off)
+        s.click(pane, "Tools")
         check("button hides the tools", until(lambda: "noise" not in see()), see())
 
         s.click(pane, "on the table")
@@ -438,16 +452,49 @@ def replay(name, engine, keep):
         check("a request is copied without its bar",
               copied("Explained by the test.\n\nSteps\n1. One step.\n\nCareful: Nothing."), seen)
 
+        s.click(pane, "Translate")
+        check("lists the languages", shows("✓ Original", "English", "Español", "Français"), see())
+        s.click(pane, "KEY show")
+        check("a click elsewhere closes the list", until(lambda: "Français" not in see())
+              and not popup(), see())
+        s.click(pane, "Translate")
+        shows("Español")
         s.click(pane, "Español")
-        check("translates", shows("ES Bash: make first-test", "En resumen:", "Cuidado:", "✗ Rechazado", "English"), see())
+        check("translates", shows("ES Bash: make first-test", "En resumen:", "Cuidado:",
+                                  "✗ Rechazado", " Español "), see())
+        check("the list is closed", "Français" not in see(), see())
         agent.ask("make third-test")
         check("explains in Spanish", shows(agent.name + " pide permiso para", "third-test",
                                            "En resumen:", "Pasos", "Cuidado:"), see())
         agent.approve()
         shows("✓ Aprobado")
-        s.click(pane, "English")
-        check("goes back to English", until(
+        s.click(pane, "Español")
+        check("marks the language", shows("✓ Español"), see())
+        s.click(pane, "Original")
+        check("goes back to the original", until(
             lambda: "ES Bash" not in see() and "✗ Denied" in see()), see())
+
+        # On this Mac all messages are translated, also those out of view.
+        whole = json.loads(config(folder))
+        whole.update(translator="apple", helper=str(folder / "bin/translate"), explain=False)
+        far = Session("e2e whole %s %s" % (name, engine), folder,
+                      [*start, "sidebar", "test", "messages", "--config", json.dumps(whole)])
+        try:
+            until(lambda: "Translate" in far.screen(far.first))
+            far.click(far.first, "Translate")
+            until(lambda: "Français" in far.screen(far.first))
+            far.click(far.first, "English")
+            log = lambda: (folder / "translated").read_text() if (folder / "translated").exists() else ""
+            check("translates the whole conversation", until(
+                lambda: "en Please find the green lamp" in log() and "en Found it" in log(), 6), log())
+            far.send(far.first, "g")
+            check("your messages too", until(
+                lambda: "EN Please find the green lamp" in far.screen(far.first)), far.screen(far.first))
+            far.click(far.first, "English")
+            until(lambda: "✓ English" in far.screen(far.first))
+            far.click(far.first, "Original")
+        finally:
+            far.kill()
 
         item = folder / "pop"
         item.mkdir()
@@ -510,16 +557,13 @@ def live(name, engine, keep):
                         continue
                 s.send(agent, "\r")
             elif "Hooks need review" in text:
-                s.send(agent, "3")
-                time.sleep(.5)
-                if "Hooks need review" in s.screen(agent):
-                    s.send(agent, "\r")
+                break  # an answer here would change the settings of the user
             elif ready in text and calm:
                 break
             # A dialog can still come over the first screen.
             calm = ready in text
             time.sleep(1)
-        if "Update available" in s.screen(agent) or "Hooks need review" in s.screen(agent):
+        if re.search("Update available|Hooks need review|t trust all", s.screen(agent)):
             check("no dialog is in the way", False, s.screen(agent))
             return check
         if not check("the agent starts", ready in s.screen(agent), s.screen(agent)):

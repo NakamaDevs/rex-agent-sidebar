@@ -8,6 +8,13 @@ class Config {
   Config(Map<String, dynamic> json)
       : explain = json['explain'] == true,
         language = (json['language'] as String? ?? '').toLowerCase(),
+        choices = {
+          if (json['language'] case final String first when first.isNotEmpty && json['languages'] != false) first.toLowerCase(),
+          for (final code in json['languages'] is List
+              ? json['languages'] as List
+              : json['languages'] == null ? languages.keys : const [])
+            '$code'.toLowerCase(),
+        }.toList(),
         translator = json['translator'] as String? ??
             (Platform.isMacOS ? 'apple' : 'claude'),
         model = json['model'] as String? ?? 'haiku',
@@ -21,8 +28,11 @@ class Config {
   /// Whether to explain what the agent asks to run.
   final bool explain;
 
-  /// The language of the translate button, such as "es". Empty for no button.
+  /// The first language in the list of the translate button, or empty.
   final String language;
+
+  /// The languages in the list of the translate button. Empty for no button.
+  final List<String> choices;
 
   /// "apple" translates on this Mac. "claude" sends the text to Claude.
   final String translator;
@@ -53,6 +63,7 @@ class Config {
 
 /// Languages of the translate button: name in English, and in the language.
 const languages = {
+  'en': ('English', 'English'),
   'es': ('Latin American Spanish', 'Español'),
   'pt': ('Brazilian Portuguese', 'Português'),
   'fr': ('French', 'Français'),
@@ -81,8 +92,8 @@ const labels = {
     '1 image': '1 imagen',
     '%d images': '%d imágenes',
     '▣ %s, double-click to view': '▣ %s, haz doble clic para ver',
-    ' Show tools ': ' Ver herramientas ',
-    ' Hide tools ': ' Ocultar herramientas ',
+    ' Tools ': ' Herramientas ',
+    'Original': 'Original',
     '  Esc to close': '  Esc para cerrar',
     'Nothing to show for this pane yet.': 'Todavía no hay nada que mostrar.',
   },

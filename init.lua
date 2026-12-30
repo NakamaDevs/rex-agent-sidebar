@@ -18,7 +18,8 @@ local options = {
   keys = { messages = "cmd+shift+b", tools = "cmd+shift+e" },
   side = "left",         -- of the agent pane: "left" or "right"
   width = 0.45,          -- share of the pane that the sidebar takes
-  language = "",         -- a translate button, such as "es"
+  language = "",         -- the first one in the list of the translate button
+  languages = { "en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh" },  -- {} for no button
   translator = "apple",  -- "apple" (on this Mac) or "claude"
   explain = false,       -- explain permission requests, with Claude
   model = "haiku",       -- the Claude model for explain and translator
@@ -94,6 +95,7 @@ local function help(name)
     "  width = " .. options.width .. ",",
     '  engine = "' .. options.engine .. '",',
     '  language = "' .. options.language .. '",',
+    "  languages = { " .. (#options.languages > 0 and '"' .. table.concat(options.languages, '", "') .. '" ' or "") .. "},",
     '  translator = "' .. options.translator .. '",',
     "  explain = " .. tostring(options.explain) .. ",",
     '  icons = "' .. options.icons .. '",',
@@ -116,7 +118,8 @@ local function help(name)
       "- **keys:** `false` leaves an action without a key",
       "- **side:** `left` or `right` of the agent",
       "- **width:** the share of the pane that the sidebar takes, from 0 to 1",
-      "- **language:** a translate button, such as `es`, `pt`, `fr` or `de`. Empty for none",
+      "- **languages:** the list of the Translate button, which shows the whole conversation in one language. `{}` for no button",
+      "- **language:** the first one in that list",
       "- **translator:** `apple` translates on this Mac, `claude` sends the messages to Claude",
       "- **explain:** `true` explains each permission request in plain words, with Claude",
       "- **icons:** a folder with your own `agent.png`, `codex.png`, `you.png` and `tool.png`" }, "\n"),
@@ -136,7 +139,8 @@ local function help(name)
       "- **keys:** `false` deja una acción sin tecla",
       "- **side:** el lado del agente donde se abre la barra: `left` (izquierda) o `right` (derecha)",
       "- **width:** la parte del panel que ocupa la barra, de 0 a 1",
-      "- **language:** un botón para traducir, como `es`, `pt`, `fr` o `de`. Vacío para no tenerlo",
+      "- **languages:** la lista del botón de traducir, que muestra toda la conversación en un solo idioma. `{}` para no tener el botón",
+      "- **language:** el primero de esa lista",
       "- **translator:** `apple` traduce en este Mac, `claude` envía los mensajes a Claude",
       "- **explain:** `true` explica cada permiso en palabras sencillas, con Claude",
       "- **icons:** una carpeta con tus propios `agent.png`, `codex.png`, `you.png` y `tool.png`" }, "\n"),
@@ -161,6 +165,7 @@ local function command(kind, target)
   local own = options.icons:gsub("^~", os.getenv("HOME"))
   local config = rex.json.encode({
     explain = options.explain, language = options.language,
+    languages = #options.languages > 0 and options.languages or false,
     translator = options.translator, model = options.model,
     icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
     helper = root .. "bin/translate", data = data,
@@ -269,6 +274,9 @@ function M.setup(given)
       error("rex-agent-sidebar: unknown option " .. tostring(key), 2)
     end
     options[key] = value
+  end
+  if type(options.languages) ~= "table" then
+    error('rex-agent-sidebar: languages must be a list, such as { "en", "es" }', 2)
   end
   if options.side ~= "left" and options.side ~= "right" then
     error('rex-agent-sidebar: side must be "left" or "right"', 2)

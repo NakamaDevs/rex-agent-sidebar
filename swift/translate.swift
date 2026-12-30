@@ -30,6 +30,11 @@ func split(_ line: String) -> (String, String) {
   return (String(line[a]), String(line[b]))
 }
 
+func availability() -> LanguageAvailability {
+  if #available(macOS 26.4, *) { return LanguageAvailability(preferredStrategy: .highFidelity) }
+  return LanguageAvailability()
+}
+
 @main struct Main {
   static func main() async {
     guard CommandLine.arguments.count == 2 else { exit(2) }
@@ -37,23 +42,56 @@ func split(_ line: String) -> (String, String) {
     var sessions: [String: TranslationSession] = [:]
     setvbuf(stdout, nil, _IOLBF, 0)
 
-    /// The session for the language of a text, or nil if it needs none.
-    func session(for text: String) async throws -> TranslationSession? {
-      let guess = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue ?? "en"
-      if guess == target.languageCode?.identifier { return nil }
-      for code in [guess, "en"] {
-        if let open = sessions[code] { return open }
-        let source = Locale.Language(identifier: code)
-        if await LanguageAvailability().status(from: source, to: target) == .installed {
-          sessions[code] = TranslationSession(installedSource: source, target: target)
-          return sessions[code]
+    // The languages that this Mac can translate from. A short text such as
+    // "ok" could be of any language, so the others don't count.
+    var installed: Set<String> = []
+    for code in ["en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh"]
+    where code != target.languageCode?.identifier {
+      if await availability().status(from: .init(identifier: code), to: target) == .installed {
+        installed.insert(code)
+      }
+    }
+    /// How much text there was in each language so far, to judge a short one.
+    var seen: [String: Double] = [:]
+
+    func language(of text: String) -> String {
+      let own = String(target.languageCode?.identifier.prefix(2) ?? "")
+      let names = installed.union([own]).map { $0 == "zh" ? "zh-Hans" : $0 }
+      let recognizer = NLLanguageRecognizer()
+      recognizer.languageConstraints = names.map { NLLanguage($0) }
+      if text.count < 40, let most = seen.values.max(), most > 0 {
+        for name in names {
+          recognizer.languageHints[NLLanguage(name)] =
+            0.1 + (seen[String(name.prefix(2))] ?? 0) / most
         }
       }
-      throw CocoaError(.featureUnsupported)
+      let words = kept.stringByReplacingMatches(
+        in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+      recognizer.processString(words)
+      let found = String((recognizer.dominantLanguage?.rawValue ?? own).prefix(2))
+      if text.count >= 40 { seen[found, default: 0] += 1 }
+      return found
+    }
+
+    /// The session for the language of a text, or nil if it needs none.
+    func session(for text: String) throws -> TranslationSession? {
+      if installed.isEmpty { throw CocoaError(.featureUnsupported) }
+      let from = language(of: text)
+      guard installed.contains(from) else { return nil }
+      if let open = sessions[from] { return open }
+      let source = Locale.Language(identifier: from)
+      // The models of Apple Intelligence, where the Mac has them.
+      if #available(macOS 26.4, *) {
+        sessions[from] = TranslationSession(
+          installedSource: source, target: target, preferredStrategy: .highFidelity)
+      } else {
+        sessions[from] = TranslationSession(installedSource: source, target: target)
+      }
+      return sessions[from]
     }
 
     func translate(_ text: String) async throws -> String {
-      guard let session = try await session(for: text) else { return text }
+      guard let session = try session(for: text) else { return text }
       var lines = text.components(separatedBy: "\n")
       var code = false
       var asked: [TranslationSession.Request] = []

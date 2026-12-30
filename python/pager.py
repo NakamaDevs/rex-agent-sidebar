@@ -17,11 +17,17 @@ PIECE = re.compile(r"\033\[[0-9;]*[mK]|\033\]8;;[^\033]*\033\\|[^\033]+|\033")
 MARGIN = re.compile(r"(?:\033\[[0-9;]*[mK])*( *)")
 MOUSE = re.compile(rb"\033\[<(\d+);(\d+);(\d+)([Mm])")
 DOUBLE_CLICK = 0.5  # seconds
+OFF, ON = "\033[38;5;252;48;5;238m", "\033[1;38;5;16;48;5;79m"  # colors of a button
 NOTICE = 3          # seconds that the note about a copy stays
 KEYS = {b"\033[A": "up", b"\033OA": "up", b"k": "up", b"\033[B": "down", b"\033OB": "down",
         b"j": "down", b"\033[5~": "pgup", b"b": "pgup", b"\033[6~": "pgdn", b" ": "pgdn",
         b"\033[H": "home", b"\033OH": "home", b"g": "home", b"\033[F": "end",
         b"\033OF": "end", b"G": "end", b"q": "quit"}
+
+
+def width(text):
+    return sum(0 if unicodedata.combining(c) else
+               2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
 
 def fold(line, columns):
@@ -69,7 +75,10 @@ class Pager:
         self.note, self.buffer, self.pressed, self.resized = "", b"", None, False
         self.hint = ""        # shown when there is no note; a click is the "help" button
         self.fd = sys.stdin.fileno()
-        self.buttons = []     # (name, text) at the right of the bottom row
+        self.buttons = []     # (name, text, on) at the right of the bottom row
+        # (name, text) of the rows of the open menu, above the buttons. A
+        # click on a row is a button too, and any click closes the menu.
+        self.menu = []
         self.clicked = None, 0  # the last item clicked, and when
         self.escaped = False  # whether the last "quit" was Esc
         # The selection: two (row, column) and the rows it had.
@@ -136,14 +145,25 @@ class Pager:
             text = text[:max(0, room - 2)]
             out.append("\033[%d;1H%s\033[K%s%s%s" % (
                 height + 1, RESET, "\033[1;33m" if self.note else "\033[2m", text, RESET))
-            for x, _, name in self.button_places()[:-1]:
-                out.append("\033[%d;%dH\033[7m%s%s" % (
-                    height + 1, x, dict(self.buttons)[name], RESET))
+            for (x, _, _), (_, text, on) in zip(self.button_places(), self.buttons):
+                out.append("\033[%d;%dH%s%s%s" % (height + 1, x, ON if on else OFF, text, RESET))
+        if self.menu:
+            x, wide = self.menu_place()
+            for i, (_, text) in enumerate(self.menu):
+                y = height - len(self.menu) + i + 1
+                if y > 0:
+                    out.append("\033[%d;%dH%s%s%s%s" % (
+                        y, x, OFF, text, " " * (wide - width(text)), RESET))
         if self.notice:
             out.append("\033[%d;%dH\033[1;32m%s%s" % (
                 self.size()[0], self.notice_place(), self.notice, RESET))
         out.append("\033[?2026l")
         self.write("".join(out))
+
+    def menu_place(self):
+        """The first column and the width of the menu, at the right."""
+        wide = max(width(text) for _, text in self.menu)
+        return max(1, self.size()[1] - wide), wide
 
     def notice_place(self):
         """The column of the notice: the center, or left of the buttons."""
@@ -191,11 +211,11 @@ class Pager:
 
     def button_places(self):
         """(first column, last column, name) of each button, then the end."""
-        x = self.size()[1] - sum(len(text) + 1 for _, text in self.buttons)
+        x = self.size()[1] - sum(width(text) + 1 for _, text, _ in self.buttons)
         places = []
-        for name, text in self.buttons:
-            places.append((max(1, x), x + len(text) - 1, name))
-            x += len(text) + 1
+        for name, text, _ in self.buttons:
+            places.append((max(1, x), x + width(text) - 1, name))
+            x += width(text) + 1
         return places + [(self.size()[1], 0, None)]
 
     def scroll(self, by):
@@ -219,6 +239,10 @@ class Pager:
             # A lone Esc is a key; Esc with more behind it is a sequence.
             if self.buffer == b"\033":
                 self.buffer, self.escaped = b"", True
+                if self.menu:
+                    self.menu = []
+                    self.draw()
+                    return []
                 return ["quit"]
             return []
         data = os.read(self.fd, 65536)
@@ -234,6 +258,12 @@ class Pager:
                 if button in (64, 65):
                     self.scroll(-3 if button == 64 else 3)
                     moved = True
+                elif self.menu:
+                    if button == 0 and not down:
+                        (first, wide), i = self.menu_place(), y - self.height() + len(self.menu)
+                        if y < self.height() and i >= 0 and first <= x < first + wide:
+                            events.append(("button", self.menu[i][0]))
+                        self.menu, moved = [], True
                 elif button in (32, 40) and down:
                     if self.anchor:
                         moved |= self.drag(x - 1, y)

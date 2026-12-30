@@ -246,9 +246,10 @@ def render_tool(kind, data, icons=()):
 
 
 def stripe(text):
-    """Put the stripe behind a rendered message, to the edge of the pane."""
+    """Put the stripe behind a rendered message, to the edge of the pane, with
+    an empty row above and below."""
     out = []
-    for line in text.split("\n"):
+    for line in ("\n" + text + "\n").split("\n"):
         # Fill the row first. Fill again at the end for a line that the
         # terminal wrapped, unless the cursor is on the last column.
         full = width(line) % shutil.get_terminal_size().columns == 0
@@ -495,7 +496,7 @@ def translated(item):
     kind, data = item
     new = translation.of(text)
     if kind == "approval":
-        if config.LANGUAGE == "es":
+        if translation.language == "es":
             new = explain.spanish_headings(new)
         return kind, {**data, "text": new}
     return kind, (new, *data[1:]) if isinstance(data, tuple) else new
@@ -927,22 +928,28 @@ def run(block, tools):
             note = say("Translating…")
         hint = config.KEY + say(" show/hide · customize")
         buttons = [] if reader.only_tools else [
-            ("tools", say(" Hide tools " if reader.with_tools else " Show tools "))]
-        if buttons and config.LANGUAGE:
-            buttons.append(("language", " English " if translation.on
-                            else " %s " % config.LANGUAGE_BUTTON))
+            ("tools", say(" Tools "), reader.with_tools)]
+        if buttons and config.CHOICES:
+            buttons.append(("language", " %s " % (
+                config.language_names(translation.language)[1] if translation.on
+                else "Translate"), translation.on))
         changed = (note, buttons, hint) != (pager.note, pager.buttons, pager.hint)
         pager.note, pager.buttons, pager.hint = note, buttons, hint
         return changed
 
     def translate():
-        """Ask for the messages in view, the newest first, and a few above."""
+        """Ask for the messages in view, the newest first, and a few above.
+        On this Mac it costs nothing, so there all the others come next."""
         if not translation.on:
             return
         seen = {}
         low = max(0, pager.top - pager.height())
         for _, item in reversed(pager.rows[low:pager.top + pager.height()]):
             seen.setdefault(id(item), item)
+        if config.TRANSLATOR != "claude":
+            for item in reversed(reader.shown):
+                if item[0] != "approval" or translation.by_requests is translation.by:
+                    seen.setdefault(id(item), item)
         for requests in (False, True):
             translation.want([text for item in seen.values() if (text := words(item))
                               and (item[0] == "approval") == requests], requests)
@@ -962,13 +969,20 @@ def run(block, tools):
                             return
                     elif event[0] == "button":
                         if event[1] == "help":
-                            text = (translation.on and config.HELP.get(config.LANGUAGE)
+                            text = (translation.on and config.HELP.get(translation.language)
                                     or config.HELP.get("en"))
                             if text:
                                 reader.pop_up(("claude", (text, None)))
                             continue
                         if event[1] == "language":
-                            translation.toggle()
+                            pager.menu = [("to:" + code, " %s %s " % (
+                                "✓" if code == translation.language else " ",
+                                config.language_names(code)[1] if code else "Original"))
+                                for code in ["", *config.CHOICES]]
+                            pager.draw()
+                            continue
+                        if event[1].startswith("to:"):
+                            translation.choose(event[1][3:])
                         else:
                             reader.with_tools = not reader.with_tools
                         bar()

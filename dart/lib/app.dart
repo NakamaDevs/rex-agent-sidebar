@@ -16,31 +16,40 @@ import 'render.dart';
 import 'services.dart';
 import 'text.dart';
 
-/// Whether the messages show in the other language. A file keeps the choice
-/// for all sidebars.
+/// The language that all messages show in, or the original ones. A file keeps
+/// the choice for all sidebars.
 class Language {
-  Language(this.config) : _switch = File('${config.data}/translate') {
-    on = config.language.isNotEmpty && _switch.existsSync();
+  Language(this.config) : _choice = File('${config.data}/translate') {
+    if (!_choice.existsSync()) return;
+    final chosen = _choice.readAsStringSync().trim();
+    // Up to version 0.3 the file was empty, for the one language there was.
+    code = chosen.isEmpty ? config.language : chosen;
+    if (!config.choices.contains(code)) code = '';
   }
 
   final Config config;
-  final File _switch;
-  late bool on;
+  final File _choice;
 
-  void toggle() {
-    on = !on;
+  /// Such as "es". Empty for the original messages.
+  String code = '';
+  bool get on => code.isNotEmpty;
+
+  void choose(String to) {
+    code = to;
     if (on) {
-      _switch.createSync(recursive: true);
-    } else if (_switch.existsSync()) {
-      _switch.deleteSync();
+      _choice
+        ..createSync(recursive: true)
+        ..writeAsStringSync('$code\n');
+    } else if (_choice.existsSync()) {
+      _choice.deleteSync();
     }
   }
 
-  String say(String text) {
-    final words = on ? labels[config.language] : null;
-    return words?[text] ?? text;
-  }
+  String say(String text) => labels[code]?[text] ?? text;
 }
+
+/// The name of a language, in that language.
+String nameOf(String code) => languages[code]?.$2 ?? code;
 
 /// How this program starts itself again: compiled, or from source.
 List<String> get _self {
@@ -67,18 +76,21 @@ Future<void> runSidebar(String block, Config config,
   var icons = loadIcons(config);
   final renderer = Renderer(icons: icons.keys.toSet(), say: language.say);
   final end = Completer<void>();
-  late final Translator translator;
+
+  // One for each language that was chosen, so that a change back is quick.
+  final translators = <String, (Translator, Translator)>{};
+  late Translator translator;
 
   // Claude also translates its own explanations. The words of a warning
   // matter too much for a translator that does not know technical terms.
-  late final Translator explained;
+  late Translator explained;
   var cache = <(Item, String), List<Row>>{};
 
   /// The item as it shows, translated if that is ready.
   Item shown(Item item) {
     final by = item.kind == Kind.approval ? explained : translator;
     var text = language.on ? by.known[item.text] : null;
-    if (text != null && item.kind == Kind.approval && config.language == 'es') {
+    if (text != null && item.kind == Kind.approval && language.code == 'es') {
       text = spanishHeadings(text);
     }
     return item.isTool || text == null ? item : item.copy(text: text);
@@ -140,15 +152,14 @@ Future<void> runSidebar(String block, Config config,
     final hint = config.key + language.say(' show/hide · customize');
     final buttons = [
       if (!onlyTools)
-        ('tools', language.say(reader.withTools ? ' Hide tools ' : ' Show tools ')),
-      if (!onlyTools && config.language.isNotEmpty)
-        ('language', language.on
-            ? ' English '
-            : ' ${languages[config.language]?.$2 ?? config.language} '),
+        Button('tools', language.say(' Tools '), on: reader.withTools),
+      if (!onlyTools && config.choices.isNotEmpty)
+        Button('language', language.on ? ' ${nameOf(language.code)} ' : ' Translate ',
+            on: language.on),
     ];
     final changed = note != pager.note ||
         hint != pager.hint ||
-        buttons.toString() != pager.buttons.toString();
+        buttons.join() != pager.buttons.join();
     pager
       ..note = note
       ..hint = hint
@@ -156,7 +167,8 @@ Future<void> runSidebar(String block, Config config,
     return changed;
   }
 
-  /// Asks for the messages in view, the newest first, and a few above.
+  /// Asks for the messages in view, the newest first, and a few above. On
+  /// this Mac it costs nothing, so there all the others come next.
   void translate() {
     if (!language.on) return;
     final from = max(0, pager.top - pager.height);
@@ -167,6 +179,16 @@ Future<void> runSidebar(String block, Config config,
             when !item.isTool && item.kind != Kind.note && item.text.trim().isNotEmpty) {
           (item.kind == Kind.approval ? requests : messages).add(item.text);
         }
+    }
+    if (config.translator != 'claude') {
+      for (final item in reader.shown.reversed) {
+        if (item.isTool || item.kind == Kind.note || item.text.trim().isEmpty) continue;
+        if (item.kind != Kind.approval) {
+          messages.add(item.text);
+        } else if (explained == translator) {
+          requests.add(item.text);
+        }
+      }
     }
     translator.want(messages);
     explained.want(requests);
@@ -184,8 +206,14 @@ Future<void> runSidebar(String block, Config config,
     update();
   }
 
-  translator = Translator.of(config, ready);
-  explained = config.explain ? ClaudeTranslator(config, ready) : translator;
+  void useLanguage() {
+    (translator, explained) = translators[language.code] ??= () {
+      final by = Translator.of(config, language.code, ready);
+      return (by, config.explain ? ClaudeTranslator(config, language.code, ready) : by);
+    }();
+  }
+
+  useLanguage();
 
   Future<void> popUp(Item item) async {
     final (parts, images) = reader.expanded(shown(item));
@@ -219,16 +247,27 @@ Future<void> runSidebar(String block, Config config,
       case Open(:final item) when item.kind != Kind.note:
         popUp(item);
       case Press(button: 'help'):
-        final help = config.help[language.on ? config.language : 'en'] ??
+        final help = config.help[language.on ? language.code : 'en'] ??
             config.help['en'];
         if (help != null) popUp(Item(Kind.agent, help));
       case Press(button: 'tools'):
         reader.withTools = !reader.withTools;
         update(fresh: true);
-      case Press():
-        language.toggle();
+      case Press(button: 'language'):
+        String line(String code, String name) =>
+            ' ${code == language.code ? '✓' : ' '} $name ';
+        pager
+          ..menu = [
+            ('to:', line('', language.say('Original'))),
+            for (final code in config.choices) ('to:$code', line(code, nameOf(code))),
+          ]
+          ..draw();
+      case Press(:final button) when button.startsWith('to:'):
+        translator.stop();
+        explained.stop();
+        language.choose(button.substring(3));
+        useLanguage();
         for (final t in {translator, explained}) {
-          if (!language.on) t.stop();
           t
             ..failed.clear()
             ..problem = '';
@@ -249,7 +288,7 @@ Future<void> runSidebar(String block, Config config,
       pager.follow = true;
       update(fresh: true);
     }
-    await reader.checkStatus(refresh, translated: language.on);
+    await reader.checkStatus(refresh, language: language.code);
     // The pane of the agent is gone.
     if (reader.failures >= 5 && !end.isCompleted) end.complete();
     checking = false;

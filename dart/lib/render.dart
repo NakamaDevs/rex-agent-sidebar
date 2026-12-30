@@ -276,8 +276,9 @@ class Renderer {
     return '${_stamp(item.when)}$blue● $reset${out.join('\n')}';
   }
 
-  /// Puts the stripe behind a message, to the edge of the pane.
-  static String _stripe(String text) => text
+  /// Puts the stripe behind a message, to the edge of the pane, with an empty
+  /// row above and below.
+  static String _stripe(String text) => '\n$text\n'
       .split('\n')
       .map((l) => '$stripeColor\x1B[K'
           '${l.replaceAll(reset, reset + stripeColor)}\x1B[K$reset')

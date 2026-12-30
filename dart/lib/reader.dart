@@ -345,7 +345,7 @@ class Reader {
 
   /// Notices when the agent waits for the user, and starts to explain what it
   /// asks for. Calls [ready] when the explanation is in the messages.
-  Future<void> checkStatus(void Function() ready, {required bool translated}) async {
+  Future<void> checkStatus(void Function() ready, {required String language}) async {
     final records = await blockRecords(block, 'program_status');
     failures = records == null ? failures + 1 : 0;
     if (records == null) return;
@@ -386,7 +386,7 @@ class Reader {
     if (!config.explain) return;
     note = explainingNote;
     final explanation =
-        _explanation = Explanation(call, config, translated: translated);
+        _explanation = Explanation(call, config, language: language);
     explanation.text.then((text) {
       if (_explanation != explanation) return; // answered in the meantime
       _explanation = null;

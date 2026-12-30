@@ -9,7 +9,7 @@ import threading
 import config
 from ask import Ask
 
-SWITCH = os.path.join(config.DATA, "translate")  # the switch is on if this exists
+CHOICE = os.path.join(config.DATA, "translate")  # keeps the language for all sidebars
 BATCH = 6
 
 SYSTEM = """Translate each message into clear, natural LANGUAGE, as a \
@@ -44,8 +44,7 @@ LABELS = {"es": {
     "1 image": "1 imagen",
     "%d images": "%d imágenes",
     "▣ %s, double-click to view": "▣ %s, haz doble clic para ver",
-    " Show tools ": " Ver herramientas ",
-    " Hide tools ": " Ocultar herramientas ",
+    " Tools ": " Herramientas ",
     "  Esc to close": "  Esc para cerrar",
     "Nothing to show for this pane yet.": "Todavía no hay nada que mostrar.",
 }}
@@ -54,7 +53,8 @@ LABELS = {"es": {
 class Apple:
     """Translates on this Mac, with the helper in swift/translate.swift."""
 
-    def __init__(self):
+    def __init__(self, language):
+        self.language = language
         self.process, self.sent, self.answers, self.number = None, {}, queue.Queue(), 0
         self.problem = ""
 
@@ -67,7 +67,7 @@ class Apple:
         if self.process is None or self.process.poll() is not None:
             try:
                 self.process = subprocess.Popen(
-                    [config.HELPER, config.LANGUAGE], stdin=subprocess.PIPE,
+                    [config.HELPER, self.language], stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             except OSError:
                 self.problem = "The translator was not found: " + config.HELPER
@@ -94,8 +94,9 @@ class Apple:
                 self.sent = {}
                 continue
             if answer.get("error") == "not-installed":
-                self.problem = ("Add %s in System Settings > General > Language & Region > "
-                                "Translation Languages." % config.LANGUAGE_NAME)
+                self.problem = ("Add %s and the language of the chat in System Settings > General > Language & Region > "
+                                "Translation Languages."
+                                % config.language_names(self.language)[0])
             text = self.sent.pop(answer["id"], None)
             if text is not None:
                 out.append((text, answer.get("text")))
@@ -113,7 +114,8 @@ class Apple:
 class Claude:
     """Translates with a small Claude model. The messages leave this computer."""
 
-    def __init__(self):
+    def __init__(self, language):
+        self.name = config.language_names(language)[0]
         self.running, self.problem = [], ""
 
     def start(self, texts):
@@ -122,7 +124,7 @@ class Claude:
             question = "\n".join('<message id="%d">%s</message>' % (n, t)
                                  for n, t in enumerate(batch, 1))
             self.running.append(
-                (Ask(SYSTEM.replace("LANGUAGE", config.LANGUAGE_NAME), question, 90), batch))
+                (Ask(SYSTEM.replace("LANGUAGE", self.name), question, 90), batch))
         return []
 
     def done(self):
@@ -146,32 +148,48 @@ class Claude:
 
 
 class Translation:
+    """Shows all messages in one language, or as they are."""
+
     def __init__(self):
-        self.on = bool(config.LANGUAGE) and os.path.exists(SWITCH)
-        self.known, self.failed, self.busy = {}, set(), set()
-        self.by = Claude() if config.TRANSLATOR == "claude" else Apple()
+        self.language, self.kept = "", {}  # such as "es", or empty for the original
+        if os.path.exists(CHOICE):
+            with open(CHOICE) as f:
+                # Up to version 0.3 it was empty, for the one language there was.
+                chosen = f.read().strip() or config.LANGUAGE
+            self.language = chosen if chosen in config.CHOICES else ""
+        self.failed, self.busy = set(), set()
+        self.use()
+
+    @property
+    def on(self):
+        return bool(self.language)
+
+    def use(self):
+        # The texts of each language stay, so that a change back is quick.
+        self.known = self.kept.setdefault(self.language, {})
+        self.by = (Claude if config.TRANSLATOR == "claude" else Apple)(self.language)
         # Claude also translates its own explanations. The words of a warning
         # matter too much for a translator that does not know technical terms.
-        self.by_requests = Claude() if config.EXPLAIN else self.by
+        self.by_requests = Claude(self.language) if config.EXPLAIN else self.by
 
     @property
     def problem(self):
         return self.by.problem
 
-    def toggle(self):
-        self.on = not self.on
+    def choose(self, language):
+        self.stop()
         self.failed.clear()
-        self.by.problem = self.by_requests.problem = ""
+        self.language = language
+        self.use()
         if self.on:
             os.makedirs(config.DATA, exist_ok=True)
-            open(SWITCH, "w").close()
-        else:
-            if os.path.exists(SWITCH):
-                os.unlink(SWITCH)
-            self.stop()
+            with open(CHOICE, "w") as f:
+                f.write(language + "\n")
+        elif os.path.exists(CHOICE):
+            os.unlink(CHOICE)
 
     def label(self, text):
-        return LABELS.get(config.LANGUAGE, {}).get(text, text) if self.on else text
+        return LABELS.get(self.language, {}).get(text, text)
 
     def of(self, text):
         """The text to show: translated if that is on and ready."""

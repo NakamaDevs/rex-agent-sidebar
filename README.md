@@ -15,7 +15,7 @@ A long agent session is mostly commands and output. The few lines meant for you,
 - **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
 - **Double-click anything to open it large**: messages, tool calls and images.
-- **Translate button**, as an option. Apple's translator does it on your Mac.
+- **Translate button.** It shows the whole conversation in one language, both your messages and those of the agent. The models of Apple do it on your Mac.
 
 It only reads. It never types into the agent's pane or answers a request for you.
 
@@ -116,7 +116,8 @@ require("rex-agent-sidebar").setup{
   side = "left",          -- of the agent pane: "left" or "right"
   width = 0.45,           -- share of the pane that the sidebar takes
   explain = false,        -- explain each permission request, with Claude
-  language = "",          -- a translate button: "es", "pt", "fr", "de", "it", "ja", "ko" or "zh"
+  language = "",          -- the first one in the list of the translate button
+  languages = { "en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh" },  -- the list. {} for no button
   translator = "apple",   -- "apple" (on this Mac) or "claude"
   model = "haiku",        -- the Claude model for explain and translator
   icons = "",             -- a folder with your own agent.png, codex.png, you.png, tool.png

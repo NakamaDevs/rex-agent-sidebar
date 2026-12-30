@@ -183,8 +183,8 @@ class Explanation:
         # Rex cuts the text of a request at 2048 bytes.
         self.cut = len(action) > MAX_CHARS or (
             "command" in args and request.startswith("approve ") and len(request.encode()) > 2000 if isinstance(args, dict) else False)
-        self.spanish = translation.on and config.LANGUAGE == "es"
-        self.ask = Ask(SYSTEM % (config.LANGUAGE_NAME + ", also for the three headings"
+        self.spanish = translation.language == "es"
+        self.ask = Ask(SYSTEM % (config.language_names(translation.language)[0] + ", also for the three headings"
                                  if translation.on else "English"),
                        "<action>\n%s\n</action>" % action[:MAX_CHARS], TIMEOUT)
 

@@ -183,7 +183,7 @@ String spanishHeadings(String text) => text
     .replaceFirst('**Careful:**', '**Cuidado:**');
 
 class Explanation {
-  Explanation(PendingCall call, Config config, {required bool translated}) {
+  Explanation(PendingCall call, Config config, {required String language}) {
     final args = call.args;
     var action = args is Map && args.containsKey('command')
         ? 'Description: ${args['description'] ?? args['reason'] ?? '(none)'}\n'
@@ -199,12 +199,12 @@ class Explanation {
             utf8.encode(call.request).length > 2000 &&
             args is Map && args.containsKey('command');
     if (long) action = action.substring(0, _maxChars);
-    final language = translated
-        ? '${languages[config.language]?.$1 ?? config.language}, also for the three headings'
+    final answerIn = language.isNotEmpty
+        ? '${languages[language]?.$1 ?? language}, also for the three headings'
         : 'English';
-    _ask = Ask(_system.replaceFirst('LANGUAGE', language),
+    _ask = Ask(_system.replaceFirst('LANGUAGE', answerIn),
         '<action>\n$action\n</action>', config);
-    final spanish = translated && config.language == 'es';
+    final spanish = language == 'es';
     text = _ask.answer.then((given) {
       final answer = given != null && spanish ? spanishHeadings(given) : given;
       return answer == null

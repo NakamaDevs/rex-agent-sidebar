@@ -32,6 +32,20 @@ class Press extends Event {
 
 typedef Row = (String text, Item? item);
 
+/// A button of the bottom row. It has a color of its own while it is on.
+class Button {
+  const Button(this.name, this.text, {this.on = false});
+
+  final String name, text;
+  final bool on;
+
+  static const off = '\x1B[38;5;252;48;5;238m';
+  String get style => on ? '\x1B[1;38;5;16;48;5;79m' : off;
+
+  @override
+  String toString() => '$name$text$on';
+}
+
 /// Rows with scrolling. It stays at the end while the user has not scrolled
 /// up. Text that the user selects with the mouse is copied.
 class Pager {
@@ -50,8 +64,12 @@ class Pager {
   /// is a [Press] of "help".
   String hint = '';
 
-  /// Name and text of the buttons at the right of the bottom row.
-  List<(String, String)> buttons = [];
+  /// The buttons at the right of the bottom row.
+  List<Button> buttons = [];
+
+  /// Name and text of the rows of the open menu, above the buttons. A click
+  /// on a row is a [Press], and any click closes it.
+  List<(String, String)> menu = [];
 
   final _events = StreamController<Event>();
   final _resized = StreamController<void>();
@@ -143,13 +161,27 @@ class Pager {
       if (width(text) > room) text = room == 0 ? '' : fold(text, room).first;
       out.write('\x1B[${height + 1};1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
       for (final (i, (first, _, _)) in places.indexed) {
-        out.write('\x1B[${height + 1};${first}H\x1B[7m${buttons[i].$2}$reset');
+        out.write('\x1B[${height + 1};${first}H${buttons[i].style}${buttons[i].text}$reset');
+      }
+    }
+    if (menu.isNotEmpty) {
+      final (first, wide) = _menuPlace;
+      for (final (i, (_, text)) in menu.indexed) {
+        final y = height - menu.length + i + 1;
+        if (y < 1) continue;
+        out.write('\x1B[$y;${first}H${Button.off}$text${' ' * (wide - width(text))}$reset');
       }
     }
     if (notice.isNotEmpty) {
       out.write('\x1B[$lines;${_noticePlace}H\x1B[1;32m$notice$reset');
     }
     stdout.write(out..write('\x1B[?2026l'));
+  }
+
+  /// The first column and the width of the menu, at the right.
+  (int, int) get _menuPlace {
+    final wide = menu.fold(0, (n, row) => max(n, width(row.$2)));
+    return (max(1, columns - wide), wide);
   }
 
   /// The column of the notice: the center, or left of the buttons.
@@ -237,9 +269,9 @@ class Pager {
 
   /// First column, last column and name of each button.
   List<(int, int, String)> _places() {
-    var x = columns - buttons.fold<int>(0, (n, b) => n + width(b.$2) + 1);
+    var x = columns - buttons.fold<int>(0, (n, b) => n + width(b.text) + 1);
     return [
-      for (final (name, text) in buttons)
+      for (final Button(:name, :text) in buttons)
         (max(1, x), (x += width(text) + 1) - 2, name)
     ];
   }
@@ -307,6 +339,10 @@ class Pager {
     if (_buffer == '\x1B') {
       _escape = Timer(const Duration(milliseconds: 150), () {
         _buffer = '';
+        if (menu.isNotEmpty) {
+          menu = [];
+          return draw();
+        }
         _events.add(Quit(escape: true));
       });
     }
@@ -334,6 +370,16 @@ class Pager {
   bool _onMouse(int button, int x, int y, bool down) {
     if (button == 64 || button == 65) {
       scroll(button == 64 ? -3 : 3);
+      return true;
+    }
+    if (menu.isNotEmpty) {
+      if (button != 0 || down) return false;
+      final i = y - height + menu.length;
+      final (first, wide) = _menuPlace;
+      if (y < height && i >= 0 && x >= first && x < first + wide) {
+        _events.add(Press(menu[i].$1));
+      }
+      menu = [];
       return true;
     }
     if (button == 32 || button == 40) return down && _drag(x - 1, y);

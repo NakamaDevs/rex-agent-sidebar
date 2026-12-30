@@ -334,7 +334,7 @@ Future<void> runPopup(String path, Config config) async {
       (data['images'] as List).isEmpty &&
       parts.isNotEmpty &&
       parts.every((p) => p.isTool) &&
-      await openInEditor(config.editor, parts)) {
+      await openInEditor(config.editor, parts, view: config.view)) {
     return;
   }
   final pictures = [for (final i in data['images'] as List) Picture.read(i as String)];

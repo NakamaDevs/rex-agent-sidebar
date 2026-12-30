@@ -12,7 +12,7 @@ A long agent session is mostly commands and output. The few lines meant for you,
 
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
 - **Your queued messages.** With Claude Code, a message that it has not read yet shows as queued.
-- **Tool calls when you want them.** One button shows them in place, one line each, with a red mark on those that failed. A double click opens the input and output in full, in the sidebar's own window or in your editor, such as Nvim.
+- **Tool calls when you want them.** One button shows them in place, one line each, with a red mark on those that failed. A double click opens the input and output in full, in the sidebar's own window or in your editor. In Nvim, the output is split into its parts, such as Markdown, JSON and diffs, each with its colors and formatted.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
 - **Double-click anything to open it large**: messages, tool calls and images.
 - **Translate button.** It shows the last 20 messages in one language, both yours and those of the agent. The models of Apple do it on your Mac.
@@ -94,6 +94,7 @@ It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0
 | Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
 | Drag | Select text. It is copied when you let go, and the bottom row says how much |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
+| <kbd>Tab</kbd>, or click its name | In Nvim, show the next part of an output |
 | <kbd>q</kbd> <kbd>q</kbd> <kbd>q</kbd> | Close the sidebar, or a tool call in Nvim |
 
 The bottom row has the buttons. Click the shortcut there to see all the keys and your current settings.
@@ -193,7 +194,7 @@ git clone https://github.com/NakamaDevs/rex-agent-sidebar ~/.config/rex/rex-agen
 ~/.config/rex/rex-agent-sidebar/scripts/build.sh
 ```
 
-This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart test` in `dart/`.
+This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart test` in `dart/`, and those of the Nvim view with `nvim --clean --headless -i NONE -l tests/view.lua`.
 
 ## Tests
 

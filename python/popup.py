@@ -75,7 +75,7 @@ def run(path):
     parts = [(kind, tuple(data)) for kind, data in item["parts"]
              if kind in ("call", "result")]
     if (cm.config.EDITOR and parts and len(parts) == len(item["parts"])
-            and not item["images"] and editor.show(cm.config.EDITOR, parts)):
+            and not item["images"] and editor.show(cm.config.EDITOR, parts, cm.config.VIEW)):
         return
     cm.MAX_LINES = 50_000
     pictures = [png(i) for i in item["images"]]

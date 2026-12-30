@@ -39,37 +39,22 @@ List<(String, String)> editorFiles(List<Item> parts) {
   return files;
 }
 
-/// Wraps long lines, and leaves the files out of the list that some set-ups
-/// show as tabs. The call gets only the rows that it needs, up to a third, so
-/// that the output has the rest. A few columns less make up for the words that
-/// move to the next row.
-const _layout = 'windo setlocal nobuflisted wrap linebreak | if winnr("\$") > 1 | '
-    '1wincmd w | let g:sidebar_w = max([winwidth(0) - getwininfo(win_getid())[0].textoff - 8, 1]) | '
-    'execute "resize" min([eval(join(map(getline(1, "\$"), '
-    '"max([1, (strdisplaywidth(v:val) + g:sidebar_w - 1) / g:sidebar_w])"), "+")), '
-    '&lines / 3]) | wincmd b | endif';
-
-/// Closes after q three times in a row. One q does nothing: it would start to
-/// record a macro.
-const _close = 'nnoremap <silent> <nowait> q :<C-u>let g:sidebar_q = '
-    'get(g:, "sidebar_q", []) + [localtime()] <Bar> if len(g:sidebar_q) > 2 && '
-    'g:sidebar_q[-1] - g:sidebar_q[-3] < 2 <Bar> qa! <Bar> endif<CR>';
-
-/// The command that opens [files] to read, one above the other.
-List<String> editorCommand(String editor, List<String> files) {
+/// The command that opens [files] to read, one above the other. In Nvim, the
+/// script [view] then arranges them.
+List<String> editorCommand(String editor, List<String> files, {String view = ''}) {
   final words = editor.split(' ').where((w) => w.isNotEmpty).toList();
+  final program = words.first.split('/').last;
   return [
     ...words,
-    // Read only, no swap file or history, and qqq closes it.
-    if (const {'nvim', 'vim'}.contains(words.first.split('/').last)) ...[
-      '-R', '-n', '-i', 'NONE', '-o', '-c', _close, '-c', _layout,
-    ],
+    // Read only, with no swap file or history.
+    if (const {'nvim', 'vim'}.contains(program)) ...['-R', '-n', '-i', 'NONE', '-o'],
+    if (program == 'nvim' && view.isNotEmpty) ...['-c', 'lua dofile([[$view]])'],
     ...files,
   ];
 }
 
 /// Shows the parts in the editor until it closes. False if it did not start.
-Future<bool> openInEditor(String editor, List<Item> parts) async {
+Future<bool> openInEditor(String editor, List<Item> parts, {String view = ''}) async {
   final folder = await Directory.systemTemp.createTemp('agent-sidebar-');
   void remove() {
     if (folder.existsSync()) folder.deleteSync(recursive: true);
@@ -87,7 +72,7 @@ Future<bool> openInEditor(String editor, List<Item> parts) async {
       await file.writeAsString('$text\n');
       paths.add(file.path);
     }
-    final command = editorCommand(editor, paths);
+    final command = editorCommand(editor, paths, view: view);
     final process = await Process.start(command.first, command.sublist(1),
         mode: ProcessStartMode.inheritStdio);
     await process.exitCode;

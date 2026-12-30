@@ -172,7 +172,7 @@ local function command(kind, target)
     languages = #options.languages > 0 and options.languages or false,
     editor = options.editor, translator = options.translator, model = options.model,
     icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
-    helper = root .. "bin/translate", data = data,
+    helper = root .. "bin/translate", view = root .. "nvim/view.lua", data = data,
     key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "qqq",
     help = help(name),
   })

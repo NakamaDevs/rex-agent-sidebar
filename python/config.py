@@ -15,6 +15,7 @@ LANGUAGE = (given.get("language") or "").lower()  # the first one in the list
 TRANSLATOR = given.get("translator") or ("apple" if sys.platform == "darwin" else "claude")
 MODEL = given.get("model") or "haiku"
 ICONS = [f for f in (given.get("icons") or "").split(":") if f]
+VIEW = given.get("view") or ""  # the script that arranges a tool call in Nvim
 HELPER = given.get("helper") or ""
 EDITOR = given.get("editor") or ""  # opens a tool call, such as "nvim"
 KEY = given.get("key") or "q"      # the shortcut of this sidebar

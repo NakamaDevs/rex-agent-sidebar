@@ -24,6 +24,8 @@ void main() {
 
   test('opens nvim to read, and other editors as they are', () {
     expect(editorCommand('nvim', ['a']), containsAllInOrder(['nvim', '-R', 'a']));
+    expect(editorCommand('nvim', ['a'], view: '/v.lua'),
+        containsAllInOrder(['-c', 'lua dofile([[/v.lua]])', 'a']));
     expect(editorCommand('code --wait', ['a']), ['code', '--wait', 'a']);
   });
 }

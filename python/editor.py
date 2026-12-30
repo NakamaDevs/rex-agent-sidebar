@@ -39,33 +39,19 @@ def files(parts):
     return out
 
 
-# Wraps long lines, and leaves the files out of the list that some set-ups show
-# as tabs. The call gets only the rows that it needs, up to a third, so that the
-# output has the rest. A few columns less make up for the words that move to the
-# next row.
-LAYOUT = ('windo setlocal nobuflisted wrap linebreak | if winnr("$") > 1 | '
-          '1wincmd w | let g:sidebar_w = max([winwidth(0) - getwininfo(win_getid())[0].textoff - 8, 1]) | '
-          'execute "resize" min([eval(join(map(getline(1, "$"), '
-          '"max([1, (strdisplaywidth(v:val) + g:sidebar_w - 1) / g:sidebar_w])"), "+")), '
-          '&lines / 3]) | wincmd b | endif')
-
-# Closes after q three times in a row. One q does nothing: it would start to
-# record a macro.
-CLOSE = ('nnoremap <silent> <nowait> q :<C-u>let g:sidebar_q = '
-         'get(g:, "sidebar_q", []) + [localtime()] <Bar> if len(g:sidebar_q) > 2 && '
-         'g:sidebar_q[-1] - g:sidebar_q[-3] < 2 <Bar> qa! <Bar> endif<CR>')
-
-
-def command(editor, paths):
-    """The command that opens files to read, one above the other."""
+def command(editor, paths, view=""):
+    """The command that opens files to read, one above the other. In Nvim, the
+    script view then arranges them."""
     words = editor.split()
-    # Read only, no swap file or history, and qqq closes it.
-    vim = os.path.basename(words[0]) in ("nvim", "vim")
-    return words + (["-R", "-n", "-i", "NONE", "-o", "-c", CLOSE,
-                     "-c", LAYOUT] if vim else []) + paths
+    program = os.path.basename(words[0])
+    # Read only, with no swap file or history.
+    flags = ["-R", "-n", "-i", "NONE", "-o"] if program in ("nvim", "vim") else []
+    if program == "nvim" and view:
+        flags += ["-c", "lua dofile([[%s]])" % view]
+    return words + flags + paths
 
 
-def show(editor, parts):
+def show(editor, parts, view=""):
     """Show the parts in the editor until it closes. False if it did not
     start."""
     signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
@@ -77,7 +63,7 @@ def show(editor, parts):
             with open(paths[-1], "w", encoding="utf-8") as f:
                 f.write(text + "\n")
         try:
-            subprocess.run(command(editor, paths))
+            subprocess.run(command(editor, paths, view))
             return True
         except OSError:
             return False

@@ -20,13 +20,31 @@ It only reads. It never types into the agent's pane or answers a request for you
 
 ## Install
 
-You need Rex on a Mac with Apple silicon. There is nothing else to install.
+You need Rex on a Mac with Apple silicon. Install the plugin in one of two ways, then press <kbd>⇧⌘B</kbd> in a pane that runs Claude Code or Codex.
+
+### With Homebrew
+
+```sh
+brew install nakamadevs/tap/rex-agent-sidebar
+```
+
+Add one line to `~/.config/rex/init.lua` (create the file if you don't have it), and run `rex config reload`:
+
+```lua
+dofile("/opt/homebrew/opt/rex-agent-sidebar/init.lua").setup{}
+```
+
+`brew upgrade` updates it. Close and open the sidebar after an update.
+
+### Without Homebrew
+
+There is nothing else to install.
 
 ```sh
 curl -fsSL https://github.com/NakamaDevs/rex-agent-sidebar/releases/latest/download/rex-agent-sidebar-macos-arm64.tar.gz | tar xz -C ~/.config/rex
 ```
 
-Add one line to `~/.config/rex/init.lua` (create the file if you don't have it):
+Add this line to `~/.config/rex/init.lua` instead:
 
 ```lua
 require("rex-agent-sidebar").setup{}
@@ -38,7 +56,9 @@ Then load it:
 rex config reload
 ```
 
-Focus a pane that runs Claude Code or Codex and press <kbd>⇧⌘B</kbd>.
+To update, run the first command again.
+
+### If it finds no session
 
 > **"No Claude Code or Codex session found"?** For Claude Code, Rex learns which session a pane has from its own Claude Code hook. Run **Install Rex for Agents** from Rex's command palette, and start Claude again. Codex needs no setup.
 
@@ -60,7 +80,7 @@ The bottom row has the buttons. Click the shortcut there to see all the keys and
 
 ## Options
 
-These are the defaults. Give only the ones you want to change.
+These are the defaults. Give only the ones you want to change. With Homebrew, the first line is the `dofile` one.
 
 ```lua
 require("rex-agent-sidebar").setup{
@@ -123,7 +143,13 @@ Rex and the formats of the transcripts still change often. If an update breaks s
 
 ## Uninstall
 
-Remove the `require("rex-agent-sidebar")` line from `init.lua`, then:
+Remove the line of the plugin from `init.lua`, run `rex config reload`, and then:
+
+```sh
+brew uninstall rex-agent-sidebar   # with Homebrew
+```
+
+Or, without Homebrew:
 
 ```sh
 rm -r ~/.config/rex/rex-agent-sidebar ~/.local/share/rex-agent-sidebar

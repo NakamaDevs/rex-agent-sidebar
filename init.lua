@@ -66,13 +66,17 @@ end
 -- What a click on the shortcut in the bottom row opens.
 local function help(name)
   local keys, home = options.keys or {}, os.getenv("HOME")
-  local config = (os.getenv("REX_CONFIG") or root:gsub("[^/]+/$", "") .. "init.lua")
+  local folder = (os.getenv("XDG_CONFIG_HOME") or home .. "/.config") .. "/rex/"
+  local config = os.getenv("REX_CONFIG") or folder .. "init.lua"
+  -- Homebrew has the plugin in its own folder.
+  local brew = root:match("^(.*)/libexec/$")
+  local load = brew and 'dofile("' .. brew .. '/init.lua")' or 'require("rex-agent-sidebar")'
   config = config:gsub("^" .. home:gsub("%p", "%%%0"), "~")
   local function key(which, none) return keys[which] and "**" .. pretty(keys[which]) .. "**" or none end
   local function value(which) return keys[which] and '"' .. keys[which] .. '"' or "false" end
   local setup = table.concat({
     "```lua",
-    'require("rex-agent-sidebar").setup{',
+    load .. ".setup{",
     "  keys = {",
     "    messages = " .. value("messages") .. ",",
     "    tools = " .. value("tools") .. ",",

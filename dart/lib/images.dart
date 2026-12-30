@@ -32,6 +32,7 @@ String load(int id, Uint8List png, int columns, int rows) {
 
 const _iconFiles = {
   Kind.agent: 'agent.png', Kind.you: 'you.png', Kind.call: 'tool.png', //
+  Kind.queued: 'you.png', //
 };
 
 /// The commands that load each icon that is there. The first folder in the
@@ -53,11 +54,49 @@ Map<Kind, String> loadIcons(Config config) {
     ]) {
       final file = File(path);
       if (path.startsWith('/') && path.lastIndexOf('/') == 0 || !file.existsSync()) continue;
-      icons[kind] = load(iconIds[kind]!, file.readAsBytesSync(), 4, 2);
+      final bytes = file.readAsBytesSync();
+      icons[kind] = load(iconIds[kind]!,
+          kind == Kind.queued ? queuedIcon(bytes) ?? bytes : bytes, 4, 2);
       break;
     }
   }
   return icons;
+}
+
+/// How much of a pixel is inside, from its distance to the edge.
+double _cover(double distance) => (0.5 - distance).clamp(0.0, 1.0);
+
+/// The picture of the user in gray with a clock on it, or null.
+Uint8List? queuedIcon(Uint8List bytes) {
+  final img.Image picture;
+  try {
+    var read = img.decodeImage(bytes);
+    if (read == null) return null;
+    if (min(read.width, read.height) > 256) read = img.copyResize(read, width: 144);
+    picture = read.convert(format: img.Format.uint8, numChannels: 4);
+  } catch (_) {
+    return null;
+  }
+  const back = [13, 17, 23], ring = [236, 180, 70];
+  final r = min(picture.width, picture.height) * 0.29, line = r * 0.11;
+  for (final pixel in picture) {
+    final x = pixel.x + 0.5 - (picture.width - r), y = pixel.y + 0.5 - (picture.height - r);
+    final d = sqrt(x * x + y * y);
+    final up = sqrt(x * x + pow(y - y.clamp(-r * 0.46, 0), 2));
+    final side = sqrt(pow(x - x.clamp(0, r * 0.36), 2) + y * y);
+    final disc = _cover(d - r);
+    final ink = max(_cover((d - r * 0.8).abs() - line), _cover(min(up, side) - line));
+    final gray = 0.3 * pixel.r + 0.59 * pixel.g + 0.11 * pixel.b;
+    int mix(num c, int i) {
+      var v = (0.8 * gray + 0.2 * c) * 0.6;
+      v += (back[i] - v) * disc;
+      return (v + (ring[i] - v) * ink).round();
+    }
+
+    pixel.setRgba(mix(pixel.r, 0), mix(pixel.g, 1), mix(pixel.b, 2),
+        (pixel.a + (255 - pixel.a) * disc).round());
+  }
+  return img.encodePng(picture);
 }
 
 /// Accents that number the rows of a picture, from the Kitty protocol.

@@ -31,7 +31,7 @@ const _months = [
 ];
 
 /// Image IDs of the icons, by kind.
-const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69};
+const iconIds = {Kind.agent: 67, Kind.you: 68, Kind.call: 69, Kind.queued: 70};
 
 /// Answers to a request. Words of the user can follow the second one.
 const approved = '✓ Approved', denied = '✗ Denied';
@@ -272,7 +272,7 @@ class Renderer {
             [for (final l in lines) '    $dim$key: $reset${l.substring(4)}']);
       }
     }
-    if (icons.contains(Kind.call)) return _beside(Kind.call, item.when, out);
+    if (icons.contains(Kind.call)) return _beside(Kind.call, _stamp(item.when), out);
     return '${_stamp(item.when)}$blue● $reset${out.join('\n')}';
   }
 
@@ -293,8 +293,8 @@ class Renderer {
 
   /// Puts an icon left of the time and the first line, and moves the text
   /// right of it.
-  static String _beside(Kind kind, String? when, List<String> lines) => [
-        '${_icon(kind, 0)} ${_stamp(when).replaceFirst('  ', '').trimRight()}',
+  static String _beside(Kind kind, String head, List<String> lines) => [
+        '${_icon(kind, 0)} ${head.replaceFirst('  ', '').trimRight()}',
         '${_icon(kind, 1)} ${lines.first}',
         for (final line in lines.skip(1)) '   $line',
       ].join('\n');
@@ -342,16 +342,17 @@ class Renderer {
     switch (item.kind) {
       case Kind.note:
         return '$yellow● $text$reset';
-      case Kind.you when item.when == queued:
-        // Quiet, with a mark in place of the picture, until the agent reads it.
-        final margin = icon ? '     ' : '  ', style = dim + italic;
-        final parts = text.split('\n').map((l) => l.trim()).toList();
-        return [
-          for (final (i, part) in parts.indexed)
-            ...wrap(i == parts.length - 1 ? '$part$reset$dim · ${say('queued')}' : part,
-                i > 0 ? margin + style : '${icon ? '  ' : ''}$yellow◷$reset${icon ? '  ' : ' '}$style',
-                margin + style, icon ? columns + 3 : columns)
-        ].map((line) => '$line$reset').join('\n');
+      case Kind.queued: // quiet, until the agent reads it
+        final lines = <String>[], style = dim + italic;
+        for (final line in text.split('\n')) {
+          lines.addAll(wrap(line.trim(),
+              lines.isNotEmpty ? '  $style' : icon ? style : '$yellow◷$reset $style',
+              '  $style', columns));
+        }
+        final label = '$dim  ${say('queued')}$reset';
+        return icon
+            ? _beside(item.kind, label, [for (final line in lines) '$line$reset'])
+            : [label, for (final line in lines) '$line$reset'].join('\n');
       case Kind.you:
         var lines = <String>[];
         for (final line in text.split('\n')) {
@@ -361,7 +362,7 @@ class Renderer {
         lines = [for (final line in lines) '$dim$line$reset'];
         if (item.images.isNotEmpty) lines.add('  ${_imageLabel(item.images)}');
         return icon
-            ? _beside(item.kind, item.when, lines)
+            ? _beside(item.kind, _stamp(item.when), lines)
             : _stamp(item.when) + lines.join('\n');
       case Kind.approval: // what the agent asks to run, in plain words
         final cut = text.indexOf('\n');
@@ -384,7 +385,7 @@ class Renderer {
         // The icon or a dot takes the place of the first margin.
         if (lines[0].startsWith('  ')) lines[0] = lines[0].substring(2);
         final shown = icon
-            ? _beside(item.kind, item.when, lines)
+            ? _beside(item.kind, _stamp(item.when), lines)
             : '${_stamp(item.when)}● ${lines.join('\n')}';
         return item.striped ? _stripe(shown) : shown;
     }

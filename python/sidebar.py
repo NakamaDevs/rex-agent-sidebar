@@ -14,6 +14,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 
+import badge
 import codex
 import config
 import explain
@@ -35,12 +36,11 @@ SHELL = ("bash", "sh", "zsh", "shell")
 MAX_LINES = 1000    # lines shown for one tool input or output
 ANSI = re.compile(r"\033\[[0-?]*[ -/]*[@-~]|\033\][^\007\033]*(?:\007|\033\\)")
 TOKEN = re.compile(r"\033\[[0-9;]*m|\033\]8;;[^\033]*\033\\|\s+|[^\s\033]+")
-# Icons by message kind: Kitty image ID and file.
-# In place of the time of a message that the agent has not read yet.
-QUEUED = "queued"
 NOTICE = re.compile(r"\s*<[a-z-]+[ >]")
+# Icons by message kind: Kitty image ID and file. A queued message is one of
+# the user that the agent has not read yet.
 ICONS = {"claude": (67, "agent.png"), "you": (68, "you.png"),
-         "call": (69, "tool.png")}
+         "call": (69, "tool.png"), "queued": (70, "you.png")}
 LINK_END = "\033]8;;\033\\"
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 # A question mark that ends a word. Code and link addresses do not count.
@@ -240,7 +240,7 @@ def render_tool(kind, data, icons=()):
         else:
             out += ["    " + DIM + key + ": " + RESET + line[4:] for line in body(value, language)]
     if "call" in icons:
-        return beside_icon("call", when, out) + "\n\n"
+        return beside_icon("call", stamp(when), out) + "\n\n"
     out[0] = BLUE + "● " + RESET + out[0]
     return stamp(when) + "\n".join(out) + "\n\n"
 
@@ -272,7 +272,10 @@ def load_icon(image_id, name):
     if not path:
         return ""
     with open(path, "rb") as f:
-        data = base64.b64encode(f.read()).decode()
+        data = f.read()
+    if image_id == ICONS["queued"][0]:
+        data = badge.queued(data) or data
+    data = base64.b64encode(data).decode()
     parts = [data[i:i + 4096] for i in range(0, len(data), 4096)]
     # U=1 shows the image where icon() is printed, so it scrolls with the text.
     # q=2 stops the replies.
@@ -289,10 +292,10 @@ def icon(kind, row):
         "\U0010eeee" + marks[row] + mark for mark in marks))
 
 
-def beside_icon(kind, when, lines):
-    """Put an icon left of the time and the first line, and move all the text
+def beside_icon(kind, head, lines):
+    """Put an icon left of the head, such as the time, and the first line, and move all the text
     right of it. The lines have a margin of two columns."""
-    first = icon(kind, 0) + " " + stamp(when).strip("\n").replace("  ", "", 1)
+    first = icon(kind, 0) + " " + head.strip("\n").replace("  ", "", 1)
     lines = [icon(kind, 1) + " " + lines[0]] + [" " * 3 + line for line in lines[1:]]
     return "\n".join([first] + lines)
 
@@ -331,16 +334,14 @@ def render(kind, text, columns, icons=()):
     who = kind.split()[0]
     if who in icons:
         columns = max(20, columns - 3)  # the text starts 3 columns further right
-    if kind == "you" and when == QUEUED:
-        # Quiet, with a mark in place of the picture, until the agent reads it.
-        margin, style, gap = ("     ", DIM + ITALIC, "  ") if who in icons else ("  ", DIM + ITALIC, " ")
-        lines, parts = [], [line.strip() for line in text.split("\n")]
-        parts[-1] += RESET + DIM + " · " + say("queued")
-        for part in parts:
-            lines += wrap(part, margin + style if lines else
-                          ("  " if who in icons else "") + YELLOW + "◷" + RESET + gap + style,
-                          margin + style, columns + 3 if who in icons else columns)
-        return "\n".join(line + RESET for line in lines) + "\n\n"
+    if kind == "queued":  # quiet, until the agent reads it
+        lines, style = [], DIM + ITALIC
+        for line in text.split("\n"):
+            lines += wrap(line.strip(), "  " + style if lines else style if who in icons
+                          else YELLOW + "◷" + RESET + " " + style, "  " + style, columns)
+        lines, label = [line + RESET for line in lines], DIM + "  " + say("queued") + RESET
+        return (beside_icon(who, label, lines) if who in icons
+                else "\n".join([label] + lines)) + "\n\n"
     if kind == "you":
         lines = []
         for line in text.strip().split("\n"):
@@ -350,7 +351,7 @@ def render(kind, text, columns, icons=()):
         if who in icons:
             lines = [DIM + lines[0].replace(DIM + "❯ ", "", 1) + RESET] + [
                 DIM + line + RESET for line in lines[1:]]
-            return beside_icon(who, when, lines) + "\n\n"
+            return beside_icon(who, time_line, lines) + "\n\n"
         return time_line + "\n".join(lines) + RESET + "\n\n"
     if kind == "note":
         return YELLOW + "● " + text + RESET + "\n\n"
@@ -373,7 +374,7 @@ def render(kind, text, columns, icons=()):
     # The icon or a white dot takes the place of the first two-space margin.
     first = lines[0][2:] if lines[0].startswith("  ") else lines[0]
     if who in icons:
-        text = beside_icon(who, when, [first] + lines[1:])
+        text = beside_icon(who, time_line, [first] + lines[1:])
     else:
         text = time_line + "\n".join(["● " + first] + lines[1:])
     return (stripe(text) if kind == "claude striped" else text) + "\n\n"
@@ -536,7 +537,7 @@ class Reader:
             rows = sorted(self.talk + self.work, key=lambda row: row[0])
         else:
             rows = self.talk
-        waiting = [] if self.only_tools else [i for i in self.queue if i[0] == "you"]
+        waiting = [] if self.only_tools else [i for i in self.queue if i[0] == "queued"]
         return [item for _, item in rows] + waiting
 
     def on_queue(self, record):
@@ -544,7 +545,7 @@ class Reader:
         text, does = record.get("content") or "", record.get("operation")
         if does == "enqueue":
             typed = text.strip() and not NOTICE.match(text)
-            self.queue.append(("you" if typed else "note", (text, QUEUED, [])))
+            self.queue.append(("queued" if typed else "note", (text, None, [])))
         elif does == "dequeue":
             del self.queue[:1]
         elif does == "remove":
@@ -628,7 +629,7 @@ class Reader:
                             if self.count % 2 == 0:
                                 kind = "claude striped"
                         if kind == "you":
-                            self.queue = [i for i in self.queue if i[0] != "you"
+                            self.queue = [i for i in self.queue if i[0] != "queued"
                                           or i[1][0].strip() != text[0].strip()]
                         self.add(self.talk, (kind, text))
                         talk = True
@@ -850,7 +851,7 @@ class Reader:
                      and (i[1][1] if i[0] == "call" else i[1][4]) is args] or [item]
             images = [image for k, d in parts if k == "result" for image in d[5]]
             parts = [(k, d if k == "call" else (*d[:5], [])) for k, d in parts]
-        elif kind == "you":
+        elif kind in ("you", "queued"):
             images = data[2]
             parts = [("claude", data[:2])] if data[0].strip() else []
         elif kind == "approval":

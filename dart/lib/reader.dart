@@ -82,7 +82,7 @@ class Reader {
       for (final (_, item) in rows) item,
       if (!onlyTools)
         for (final item in _queue)
-          if (item.kind == Kind.you) item
+          if (item.kind == Kind.queued) item
     ];
   }
 
@@ -92,7 +92,7 @@ class Reader {
     switch (record['operation']) {
       case 'enqueue':
         final typed = text is String && text.trim().isNotEmpty && !_notice.hasMatch(text);
-        _queue.add(Item(typed ? Kind.you : Kind.note, '${text ?? ''}', when: queued));
+        _queue.add(Item(typed ? Kind.queued : Kind.note, '${text ?? ''}'));
       case 'dequeue' when _queue.isNotEmpty:
         _queue.removeAt(0);
       case 'remove':
@@ -190,7 +190,7 @@ class Reader {
           for (final item in _agent.messages(record)) {
             if (item.kind == Kind.agent) _count++;
             if (item.kind == Kind.you) {
-              _queue.removeWhere((q) => q.kind == Kind.you && q.text.trim() == item.text.trim());
+              _queue.removeWhere((q) => q.kind == Kind.queued && q.text.trim() == item.text.trim());
             }
             final striped = item.kind == Kind.agent && _count.isEven;
             _add(_messages, item.copy(striped: striped), keepMessages);
@@ -403,7 +403,7 @@ class Reader {
         [
           if (item.text.trim().isNotEmpty)
             item.copy(
-                kind: item.kind == Kind.you ? Kind.agent : null,
+                kind: item.kind == Kind.you || item.kind == Kind.queued ? Kind.agent : null,
                 images: const [],
                 striped: false)
         ],

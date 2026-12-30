@@ -1,10 +1,8 @@
 /// One thing to show: a message, a tool call, or its output.
 library;
 
-enum Kind { agent, you, approval, note, call, result }
-
-/// In place of the time of a message that the agent has not read yet.
-const queued = 'queued';
+/// A [queued] message is one of the user that the agent has not read yet.
+enum Kind { agent, you, queued, approval, note, call, result }
 
 class Item {
   Item(this.kind, this.text,

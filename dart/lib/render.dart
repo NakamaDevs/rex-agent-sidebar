@@ -293,15 +293,14 @@ class Renderer {
 
   /// Puts an icon left of the time and the first line, and moves the text
   /// right of it.
-  String _beside(Kind kind, String? when, List<String> lines) => [
+  static String _beside(Kind kind, String? when, List<String> lines) => [
         '${_icon(kind, 0)} ${_stamp(when).replaceFirst('  ', '').trimRight()}',
         '${_icon(kind, 1)} ${lines.first}',
         for (final line in lines.skip(1)) '   $line',
       ].join('\n');
 
   /// The local time, with the date if it is not today.
-  String _stamp(String? when) {
-    if (when == queued) return '$yellow  ${say('◷ Queued')}$reset\n';
+  static String _stamp(String? when) {
     final at = DateTime.tryParse(when ?? '')?.toLocal();
     if (at == null) return '';
     String two(int n) => '$n'.padLeft(2, '0');
@@ -343,6 +342,16 @@ class Renderer {
     switch (item.kind) {
       case Kind.note:
         return '$yellow● $text$reset';
+      case Kind.you when item.when == queued:
+        // Quiet, with a mark in place of the picture, until the agent reads it.
+        final margin = icon ? '     ' : '  ', style = dim + italic;
+        final parts = text.split('\n').map((l) => l.trim()).toList();
+        return [
+          for (final (i, part) in parts.indexed)
+            ...wrap(i == parts.length - 1 ? '$part$reset$dim · ${say('queued')}' : part,
+                i > 0 ? margin + style : '${icon ? '  ' : ''}$yellow◷$reset${icon ? '  ' : ' '}$style',
+                margin + style, icon ? columns + 3 : columns)
+        ].map((line) => '$line$reset').join('\n');
       case Kind.you:
         var lines = <String>[];
         for (final line in text.split('\n')) {

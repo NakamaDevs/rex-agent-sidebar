@@ -73,7 +73,7 @@ const labels = {
         '● Claude te espera. Explicando la solicitud…',
     ' show/hide · customize': ' mostrar/ocultar · personalizar',
     '✓ Approved': '✓ Aprobado',
-    '◷ Queued': '◷ En cola',
+    'queued': 'en cola',
     '✗ Denied': '✗ Rechazado',
     'Translating…': 'Traduciendo…',
     '✓ 1 character copied': '✓ 1 carácter copiado',

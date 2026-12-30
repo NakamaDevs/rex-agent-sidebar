@@ -299,8 +299,6 @@ def beside_icon(kind, when, lines):
 
 def stamp(when):
     """The local time of a transcript timestamp, with the date if not today."""
-    if when == QUEUED:
-        return YELLOW + "  " + say("◷ Queued") + RESET + "\n"
     try:
         at = datetime.fromisoformat(when.replace("Z", "+00:00")).astimezone()
     except (AttributeError, ValueError):
@@ -333,6 +331,16 @@ def render(kind, text, columns, icons=()):
     who = kind.split()[0]
     if who in icons:
         columns = max(20, columns - 3)  # the text starts 3 columns further right
+    if kind == "you" and when == QUEUED:
+        # Quiet, with a mark in place of the picture, until the agent reads it.
+        margin, style, gap = ("     ", DIM + ITALIC, "  ") if who in icons else ("  ", DIM + ITALIC, " ")
+        lines, parts = [], [line.strip() for line in text.split("\n")]
+        parts[-1] += RESET + DIM + " · " + say("queued")
+        for part in parts:
+            lines += wrap(part, margin + style if lines else
+                          ("  " if who in icons else "") + YELLOW + "◷" + RESET + gap + style,
+                          margin + style, columns + 3 if who in icons else columns)
+        return "\n".join(line + RESET for line in lines) + "\n\n"
     if kind == "you":
         lines = []
         for line in text.strip().split("\n"):

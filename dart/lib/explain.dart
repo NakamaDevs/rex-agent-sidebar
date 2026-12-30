@@ -175,6 +175,13 @@ List<bool> codexAnswers(String screen) => [
         '✔✓'.contains(m[1]!)
     ];
 
+/// The headings of an explanation in Spanish. The model can leave them in
+/// English when it writes the rest in another language.
+String spanishHeadings(String text) => text
+    .replaceFirst('**In short:**', '**En resumen:**')
+    .replaceFirst('**Steps**', '**Pasos**')
+    .replaceFirst('**Careful:**', '**Cuidado:**');
+
 class Explanation {
   Explanation(PendingCall call, Config config, {required bool translated}) {
     final args = call.args;
@@ -197,11 +204,15 @@ class Explanation {
         : 'English';
     _ask = Ask(_system.replaceFirst('LANGUAGE', language),
         '<action>\n$action\n</action>', config);
-    text = _ask.answer.then((answer) => answer == null
+    final spanish = translated && config.language == 'es';
+    text = _ask.answer.then((given) {
+      final answer = given != null && spanish ? spanishHeadings(given) : given;
+      return answer == null
         ? "No explanation this time. Read the command in $agentName's pane."
         : cut
             ? '$answer\n\n**The action is very long. Its last part was not read.**'
-            : answer);
+            : answer;
+    });
   }
 
   late final Ask _ask;

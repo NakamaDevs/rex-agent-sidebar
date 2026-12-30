@@ -4,6 +4,10 @@
 
 ![Claude Code, and next to it the sidebar with only its messages and an explanation of a permission request](docs/messages.png)
 
+It works the same with Codex:
+
+![The sidebar with only the messages of Codex and an explanation of a permission request, and next to it Codex](docs/codex.png)
+
 A long agent session is mostly commands and output. The few lines meant for you, such as a question or a result, scroll away between them. This plugin puts those lines in their own pane:
 
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.

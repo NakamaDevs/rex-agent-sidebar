@@ -26,6 +26,11 @@ void main() {
     expect(title('Edit'), 'Edit');
   });
 
+  test('puts the headings in Spanish', () {
+    expect(spanishHeadings('**In short:** Sí.\n\n**Steps**\n1. Uno\n\n**Careful:** No.'),
+        '**En resumen:** Sí.\n\n**Pasos**\n1. Uno\n\n**Cuidado:** No.');
+  });
+
   test('leaves questions alone', () {
     expect(choose([], 'approve AskUserQuestion'), isNull);
     expect(choose([], ''), isNull);

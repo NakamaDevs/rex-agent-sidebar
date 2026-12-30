@@ -175,6 +175,7 @@ class Explanation:
         # Rex cuts the text of a request at 2048 bytes.
         self.cut = len(action) > MAX_CHARS or (
             "command" in args and request.startswith("approve ") and len(request.encode()) > 2000 if isinstance(args, dict) else False)
+        self.spanish = translation.on and config.LANGUAGE == "es"
         self.ask = Ask(SYSTEM % (config.LANGUAGE_NAME + ", also for the three headings"
                                  if translation.on else "English"),
                        "<action>\n%s\n</action>" % action[:MAX_CHARS], TIMEOUT)
@@ -186,6 +187,11 @@ class Explanation:
         worked, text = answer
         if not worked:
             return "No explanation this time. Read the command in %s's pane." % config.agent
+        if self.spanish:
+            # The model can leave the headings in English.
+            for one, other in (("**In short:**", "**En resumen:**"), ("**Steps**", "**Pasos**"),
+                               ("**Careful:**", "**Cuidado:**")):
+                text = text.replace(one, other, 1)
         if self.cut:
             text += "\n\n**The action is very long. Its last part was not read.**"
         return text

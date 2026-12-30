@@ -5,7 +5,7 @@
 -- It puts a sidebar next to the focused agent pane. The agent keeps running
 -- and keeps the keyboard focus. See the README for the options.
 
-local M = { version = "0.3.3" }
+local M = { version = "0.4.0" }
 
 local terminal = "com.superlogical.terminal"
 local prefixes = { messages = "agent messages ", tools = "agent tools " }
@@ -173,7 +173,7 @@ local function command(kind, target)
     editor = options.editor, translator = options.translator, model = options.model,
     icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
     helper = root .. "bin/translate", data = data,
-    key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "q",
+    key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "qqq",
     help = help(name),
   })
   return append(start, "sidebar", target, kind, "--config", config)

@@ -15,7 +15,7 @@ sealed class Event {}
 class Quit extends Event {
   Quit({required this.escape});
 
-  /// Whether the key was Esc, not q.
+  /// Whether the key was Esc, not q three times.
   final bool escape;
 }
 
@@ -295,6 +295,9 @@ class Pager {
   static final _mouse = RegExp('^\x1B\\[<(\\d+);(\\d+);(\\d+)([Mm])');
   static final _other = RegExp('^(?:\x1B\\[[0-9;<?]*[@-~]|\x1BO.|\x1B[^\\[O])');
 
+  int _quits = 0;
+  final _sinceQuit = Stopwatch()..start();
+
   /// Handles input from the terminal.
   void feed(String input) {
     _escape?.cancel();
@@ -314,7 +317,10 @@ class Pager {
         final page = max(1, height - 2);
         switch (_keys[key]) {
           case 'quit':
-            _events.add(Quit(escape: false));
+            // One q alone is easy to press by accident.
+            _quits = _sinceQuit.elapsed < const Duration(seconds: 1) ? _quits + 1 : 1;
+            _sinceQuit.reset();
+            if (_quits == 3) _events.add(Quit(escape: false));
             continue;
           case 'up': scroll(-1);
           case 'down': scroll(1);
@@ -324,6 +330,7 @@ class Pager {
           case 'end': scroll(rows.length);
         }
         moved = true;
+        _quits = 0;
       } else if (_buffer.startsWith('\x1B')) {
         final m = _other.firstMatch(_buffer);
         if (m == null) {

@@ -34,6 +34,12 @@ void main() {
       () async => expect(await opened([click(1), click(1)], pause: 600), isEmpty));
   test('clicks on two items open nothing',
       () async => expect(await opened([click(1), click(2)]), isEmpty));
+  test('only q three times in a row closes', () async {
+    await opened(['q', 'q', 'j', 'q', 'q']);
+    expect(events, isEmpty);
+    await opened(['q']);
+    expect(events, [isA<Quit>()]);
+  });
   test('a click with Option opens the item',
       () async => expect(await opened([click(2, button: 8)]), [two]));
 }

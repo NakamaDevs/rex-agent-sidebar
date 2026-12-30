@@ -82,6 +82,7 @@ class Pager:
         # click on a row is a button too, and any click closes the menu.
         self.menu = []
         self.clicked = None, 0  # the last item clicked, and when
+        self.quits = 0, 0  # how many times q was pressed in a row, and when
         self.escaped = False  # whether the last "quit" was Esc
         # The selection: two (row, column) and the rows it had.
         self.anchor = self.head = None
@@ -299,12 +300,16 @@ class Pager:
                 self.buffer = self.buffer[len(key):]
                 name, page = KEYS[key], max(1, self.height() - 2)
                 if name == "quit":
-                    self.escaped = False
-                    events.append("quit")
+                    # One q alone is easy to press by accident.
+                    (count, when), now = self.quits, time.monotonic()
+                    self.quits = count + 1 if now - when < 1 else 1, now
+                    if self.quits[0] == 3:
+                        self.escaped = False
+                        events.append("quit")
                     continue
                 self.scroll({"up": -1, "down": 1, "pgup": -page, "pgdn": page,
                              "home": -len(self.rows), "end": len(self.rows)}[name])
-                moved = True
+                self.quits, moved = (0, 0), True
             elif self.buffer[:1] == b"\033":
                 m = re.match(rb"\033\[[0-9;<?]*[@-~]|\033O.|\033[^\[O]", self.buffer)
                 if not m:

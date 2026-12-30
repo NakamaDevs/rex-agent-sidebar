@@ -39,12 +39,25 @@ def files(parts):
     return out
 
 
+# Leaves the files out of the list that some set-ups show as tabs, and gives the
+# call only the lines that it needs, so that the output has the rest.
+LAYOUT = ('windo setlocal nobuflisted | if winnr("$") > 1 | 1wincmd w | '
+          'execute "resize" min([line("$"), &lines / 3]) | wincmd b | endif')
+
+# Closes after q three times in a row. One q does nothing: it would start to
+# record a macro.
+CLOSE = ('nnoremap <silent> <nowait> q :<C-u>let g:sidebar_q = '
+         'get(g:, "sidebar_q", []) + [localtime()] <Bar> if len(g:sidebar_q) > 2 && '
+         'g:sidebar_q[-1] - g:sidebar_q[-3] < 2 <Bar> qa! <Bar> endif<CR>')
+
+
 def command(editor, paths):
     """The command that opens files to read, one above the other."""
     words = editor.split()
-    # Read only, no swap file or history, and q closes it.
+    # Read only, no swap file or history, and qqq closes it.
     vim = os.path.basename(words[0]) in ("nvim", "vim")
-    return words + (["-R", "-n", "-i", "NONE", "-o", "-c", "nnoremap <silent> q :qa!<CR>"] if vim else []) + paths
+    return words + (["-R", "-n", "-i", "NONE", "-o", "-c", CLOSE,
+                     "-c", LAYOUT] if vim else []) + paths
 
 
 def show(editor, parts):

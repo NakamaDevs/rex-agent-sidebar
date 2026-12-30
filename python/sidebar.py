@@ -1026,7 +1026,7 @@ def run(block, tools):
             while True:
                 for event in pager.read(0.4):
                     if event == "quit":
-                        # Esc does nothing here; q closes the sidebar.
+                        # Esc does nothing here; qqq closes the sidebar.
                         if not pager.escaped:
                             return
                     elif event[0] == "button":

@@ -94,7 +94,7 @@ It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0
 | Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
 | Drag | Select text. It is copied when you let go, and the bottom row says how much |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
-| <kbd>q</kbd> | Close the sidebar |
+| <kbd>q</kbd> <kbd>q</kbd> <kbd>q</kbd> | Close the sidebar, or a tool call in Nvim |
 
 The bottom row has the buttons. Click the shortcut there to see all the keys and your current settings.
 

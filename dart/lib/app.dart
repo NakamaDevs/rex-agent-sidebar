@@ -211,7 +211,7 @@ Future<void> runSidebar(String block, Config config,
         // Esc does nothing here, so that it cannot close the sidebar by
         // accident.
         if (!escape && !end.isCompleted) end.complete();
-      case Click(:final item) when item.kind != Kind.note:
+      case Open(:final item) when item.kind != Kind.note:
         popUp(item);
       case Press(button: 'help'):
         final help = config.help[language.on ? config.language : 'en'] ??

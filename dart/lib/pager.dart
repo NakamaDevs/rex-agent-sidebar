@@ -18,8 +18,9 @@ class Quit extends Event {
   final bool escape;
 }
 
-class Click extends Event {
-  Click(this.item);
+/// A double click, or a click with Option held down, on an item.
+class Open extends Event {
+  Open(this.item);
   final Item item;
 }
 
@@ -200,21 +201,39 @@ class Pager {
     if (moved) draw();
   }
 
+  /// The item of the last click, and when it was. A second click on it soon
+  /// after opens it.
+  Item? _clicked;
+  final _sinceClick = Stopwatch();
+  static const _doubleClick = Duration(milliseconds: 500);
+
+  void _onItem(Item? item, {required bool option}) {
+    final again = item != null &&
+        identical(item, _clicked) &&
+        _sinceClick.elapsed < _doubleClick;
+    _clicked = option || again ? null : item;
+    _sinceClick
+      ..reset()
+      ..start();
+    if (item != null && (option || again)) _events.add(Open(item));
+  }
+
   /// Returns whether the view moved.
   bool _onMouse(int button, int x, int y, bool down) {
     if (button == 64 || button == 65) {
       scroll(button == 64 ? -3 : 3);
       return true;
     }
-    if (button != 0) return false;
+    final option = button == 8;
+    if (button != 0 && !option) return false;
     if (down) {
       _pressed = y;
       return false;
     }
     if (_pressed == y) {
       if (y < height) {
-        final i = top + y, item = i < rows.length ? rows[i].$2 : null;
-        if (item != null) _events.add(Click(item));
+        final i = top + y;
+        _onItem(i < rows.length ? rows[i].$2 : null, option: option);
       } else {
         if (note.isEmpty && x <= width(hint)) _events.add(Press('help'));
         for (final (first, last, name) in _places()) {

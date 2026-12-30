@@ -7,12 +7,14 @@ import signal
 import struct
 import sys
 import termios
+import time
 import unicodedata
 
 RESET = "\033[0m"
 PIECE = re.compile(r"\033\[[0-9;]*[mK]|\033\]8;;[^\033]*\033\\|[^\033]+|\033")
 MARGIN = re.compile(r"(?:\033\[[0-9;]*[mK])*( *)")
 MOUSE = re.compile(rb"\033\[<(\d+);(\d+);(\d+)([Mm])")
+DOUBLE_CLICK = 0.5  # seconds
 KEYS = {b"\033[A": "up", b"\033OA": "up", b"k": "up", b"\033[B": "down", b"\033OB": "down",
         b"j": "down", b"\033[5~": "pgup", b"b": "pgup", b"\033[6~": "pgdn", b" ": "pgdn",
         b"\033[H": "home", b"\033OH": "home", b"g": "home", b"\033[F": "end",
@@ -66,6 +68,7 @@ class Pager:
         self.hint = ""        # shown when there is no note; a click is the "help" button
         self.fd = sys.stdin.fileno()
         self.buttons = []     # (name, text) at the right of the bottom row
+        self.clicked = None, 0  # the last item clicked, and when
         self.escaped = False  # whether the last "quit" was Esc
 
     def __enter__(self):
@@ -145,8 +148,8 @@ class Pager:
         self.follow = self.top >= self.clamp()
 
     def read(self, timeout):
-        """Handle input. Returns events: "quit", ("click", tag) or
-        ("button", name)."""
+        """Handle input. Returns events: "quit", ("open", tag) for a
+        double click or a click with Option, or ("button", name)."""
         if not select.select([self.fd], [], [], timeout)[0]:
             # A lone Esc is a key; Esc with more behind it is a sequence.
             if self.buffer == b"\033":
@@ -166,12 +169,18 @@ class Pager:
                 if button in (64, 65):
                     self.scroll(-3 if button == 64 else 3)
                     moved = True
-                elif button == 0 and down:
+                elif button in (0, 8) and down:
                     self.pressed = y
-                elif button == 0:
+                elif button in (0, 8):
                     i = self.top + y
                     if self.pressed == y and y < self.height() and i < len(self.rows):
-                        events.append(("click", self.rows[i][1]))
+                        tag, now = self.rows[i][1], time.monotonic()
+                        last, when = self.clicked
+                        if button == 8 or (tag is not None and tag == last
+                                           and now - when < DOUBLE_CLICK):
+                            events.append(("open", tag))
+                            tag = None
+                        self.clicked = tag, now
                     elif self.pressed == y == self.height():
                         if not self.note and x <= len(self.hint):
                             events.append(("button", "help"))

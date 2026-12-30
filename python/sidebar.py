@@ -299,7 +299,7 @@ def stamp(when):
 
 def image_label(images):
     count = say("1 image") if len(images) == 1 else say("%d images") % len(images)
-    return RESET + BLUE + say("▣ %s, click to view") % count + RESET
+    return RESET + BLUE + say("▣ %s, double-click to view") % count + RESET
 
 
 def image_data(blocks):
@@ -324,7 +324,7 @@ def render(kind, text, columns, icons=()):
     if kind == "you":
         lines = wrap(" ".join(text.split()), DIM + "❯ ", "  ", columns)
         if len(lines) > 3:
-            lines = lines[:3] + [say("  … click to read it all")]
+            lines = lines[:3] + [say("  … double-click to read it all")]
         if images:
             lines.append("  " + image_label(images))
         if who in icons:

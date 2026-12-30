@@ -313,7 +313,7 @@ class Renderer {
     final count = images.length == 1
         ? say('1 image')
         : say('%d images').replaceFirst('%d', '${images.length}');
-    return reset + blue + say('▣ %s, click to view').replaceFirst('%s', count) + reset;
+    return reset + blue + say('▣ %s, double-click to view').replaceFirst('%s', count) + reset;
   }
 
   /// What the user answered to a request, when, and what they said.
@@ -344,7 +344,7 @@ class Renderer {
       case Kind.you:
         var lines = wrap(oneLine(text), '❯ ', '  ', columns);
         if (lines.length > 3) {
-          lines = [...lines.take(3), say('  … click to read it all')];
+          lines = [...lines.take(3), say('  … double-click to read it all')];
         }
         if (icon) lines[0] = lines[0].substring(2);
         lines = [for (final line in lines) '$dim$line$reset'];

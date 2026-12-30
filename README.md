@@ -9,7 +9,7 @@ A long Claude Code session is mostly commands and output. The few lines meant fo
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
 - **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
-- **Click anything to open it large**: messages, tool calls and images.
+- **Double-click anything to open it large**: messages, tool calls and images.
 - **Translate button**, as an option. Apple's translator does it on your Mac.
 
 It only reads. It never types into Claude's pane or answers a request for you.
@@ -44,7 +44,7 @@ Focus a pane that runs Claude Code and press <kbd>⇧⌘B</kbd>.
 | --- | --- |
 | <kbd>⇧⌘B</kbd> | Show or hide the messages |
 | <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls |
-| Click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
+| Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
 | <kbd>q</kbd> | Close the sidebar |
 

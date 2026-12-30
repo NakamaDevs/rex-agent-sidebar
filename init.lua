@@ -23,6 +23,7 @@ local options = {
   translator = "apple",  -- "apple" (on this Mac) or "claude"
   explain = false,       -- explain permission requests, with Claude
   model = "haiku",       -- the Claude model for explain and translator
+  editor = "",           -- opens a tool call, such as "nvim". Empty for a pop-up
   icons = "",            -- a folder with your own agent.png, you.png, tool.png
   python = { "python3" },
   dart = { "dart" },
@@ -98,6 +99,7 @@ local function help(name)
     "  languages = { " .. (#options.languages > 0 and '"' .. table.concat(options.languages, '", "') .. '" ' or "") .. "},",
     '  translator = "' .. options.translator .. '",',
     "  explain = " .. tostring(options.explain) .. ",",
+    '  editor = "' .. options.editor .. '",',
     '  icons = "' .. options.icons .. '",',
     "}",
     "```" }, "\n")
@@ -122,6 +124,7 @@ local function help(name)
       "- **language:** the first one in that list",
       "- **translator:** `apple` translates on this Mac, `claude` sends the messages to Claude",
       "- **explain:** `true` explains each permission request in plain words, with Claude",
+      "- **editor:** opens a tool call on a double click, such as `nvim`. Empty for a pop-up",
       "- **icons:** a folder with your own `agent.png`, `codex.png`, `you.png` and `tool.png`" }, "\n"),
     es = table.concat({
       "# Atajos", "",
@@ -143,6 +146,7 @@ local function help(name)
       "- **language:** el primero de esa lista",
       "- **translator:** `apple` traduce en este Mac, `claude` envía los mensajes a Claude",
       "- **explain:** `true` explica cada permiso en palabras sencillas, con Claude",
+      "- **editor:** abre una herramienta con doble clic, como `nvim`. Vacío para verla en una ventana de la barra",
       "- **icons:** una carpeta con tus propios `agent.png`, `codex.png`, `you.png` y `tool.png`" }, "\n"),
   }
 end
@@ -166,7 +170,7 @@ local function command(kind, target)
   local config = rex.json.encode({
     explain = options.explain, language = options.language,
     languages = #options.languages > 0 and options.languages or false,
-    translator = options.translator, model = options.model,
+    editor = options.editor, translator = options.translator, model = options.model,
     icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
     helper = root .. "bin/translate", data = data,
     key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "q",

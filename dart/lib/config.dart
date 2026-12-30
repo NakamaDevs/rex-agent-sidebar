@@ -19,6 +19,7 @@ class Config {
             (Platform.isMacOS ? 'apple' : 'claude'),
         model = json['model'] as String? ?? 'haiku',
         helper = json['helper'] as String? ?? '',
+        editor = json['editor'] as String? ?? '',
         key = json['key'] as String? ?? 'q',
         help = (json['help'] as Map? ?? {}).cast<String, String>(),
         icons = json['icons'] as String? ?? '',
@@ -40,6 +41,10 @@ class Config {
 
   /// The program that translates on this Mac.
   final String helper;
+
+  /// The editor that opens a tool call, such as "nvim". Empty for the pop-up
+  /// of the sidebar.
+  final String editor;
 
   /// The shortcut of this sidebar, for the bottom row.
   final String key;

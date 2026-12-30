@@ -120,6 +120,7 @@ require("rex-agent-sidebar").setup{
   languages = { "en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh" },  -- the list. {} for no button
   translator = "apple",   -- "apple" (on this Mac) or "claude"
   model = "haiku",        -- the Claude model for explain and translator
+  editor = "",            -- opens a tool call on a double click, such as "nvim". Empty for a pop-up
   icons = "",             -- a folder with your own agent.png, codex.png, you.png, tool.png
   engine = "dart",        -- "dart", "python" or "dart-source"
 }

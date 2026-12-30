@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'config.dart';
+import 'editor.dart';
 import 'explain.dart' show spanishHeadings;
 import 'images.dart';
 import 'item.dart';
@@ -177,13 +178,17 @@ Future<void> runSidebar(String block, Config config,
     return changed;
   }
 
-  /// Asks for the last messages, the newest first. True if some are new.
+  /// Asks for the messages in view, and for the last ones, the newest first.
+  /// True if some are new.
   bool translate() {
     if (!language.on) return false;
-    final last = reader.shown.reversed
-        .where((i) => !i.isTool && i.kind != Kind.note && i.text.trim().isNotEmpty)
-        .take(_translated)
-        .toList();
+    bool hasWords(Item i) =>
+        !i.isTool && i.kind != Kind.note && i.text.trim().isNotEmpty;
+    final last = {
+      for (final (_, item) in pager.rows.skip(pager.top).take(pager.height))
+        if (item != null && hasWords(item)) item,
+    }.toList().reversed.followedBy(
+        reader.shown.reversed.where(hasWords).take(_translated)).toList();
     Iterable<String> texts({required bool requests}) => [
           for (final item in last)
             if ((item.kind == Kind.approval) == requests) item.text
@@ -313,6 +318,13 @@ Future<void> runPopup(String path, Config config) async {
   await file.parent.delete(recursive: true);
   agentName = data['agent'] as String? ?? agentName;
   final parts = [for (final p in data['parts'] as List) Item.fromJson(p as Map<String, dynamic>)];
+  if (config.editor.isNotEmpty &&
+      (data['images'] as List).isEmpty &&
+      parts.isNotEmpty &&
+      parts.every((p) => p.isTool) &&
+      await openInEditor(config.editor, parts)) {
+    return;
+  }
   final pictures = [for (final i in data['images'] as List) Picture.read(i as String)];
   final language = Language(config);
   final renderer = Renderer(maxLines: 50000, say: language.say);

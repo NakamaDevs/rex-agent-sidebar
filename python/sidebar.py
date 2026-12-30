@@ -959,8 +959,12 @@ def run(block, tools):
         return changed
 
     def translate():
-        """Ask for the last messages, the newest first. True if some are new."""
-        last = [item for item in reversed(reader.shown) if words(item)][:TRANSLATED]
+        """Ask for the messages in view, and for the last ones, the newest
+        first. True if some are new."""
+        view = {id(item): item for _, item in pager.rows[pager.top:pager.top + pager.height()]
+                if item and words(item)}
+        last = list(view.values())[::-1]
+        last += [item for item in reversed(reader.shown) if words(item)][:TRANSLATED]
         asked = [translation.want([words(item) for item in last
                                    if (item[0] == "approval") == requests], requests)
                  for requests in (False, True)]

@@ -16,6 +16,7 @@ TRANSLATOR = given.get("translator") or ("apple" if sys.platform == "darwin" els
 MODEL = given.get("model") or "haiku"
 ICONS = [f for f in (given.get("icons") or "").split(":") if f]
 HELPER = given.get("helper") or ""
+EDITOR = given.get("editor") or ""  # opens a tool call, such as "nvim"
 KEY = given.get("key") or "q"      # the shortcut of this sidebar
 HELP = given.get("help") or {}     # the shortcuts and settings, by language
 DATA = given.get("data") or os.path.join(

@@ -9,7 +9,7 @@ import 'services.dart' show agentName;
 import 'text.dart';
 
 final _question = RegExp(
-    '[\\p{L}\\p{N}_]["\'”’)*_»\\]]*\\?+(?=[\\s|？"\'”’)*_»\\],.;:!]|\$)',
+    '[\\p{L}\\p{N}_]["\'”’)*_»\\]]*\\?+(?=[\\s"\'”’)*_»\\],.;:!]|\$)|？',
     unicode: true);
 final _notProse = RegExp(r'`[^`]*`|\]\([^)]*\)|https?://\S+');
 final _code = RegExp(r'`([^`]+)`');

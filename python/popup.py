@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 
+import editor
 import sidebar as cm
 from pager import RESET, Pager, fold
 from translate import label
@@ -71,6 +72,11 @@ def run(path):
         item = json.load(f)
     os.unlink(path)
     cm.config.agent = item.get("agent") or cm.config.agent
+    parts = [(kind, tuple(data)) for kind, data in item["parts"]
+             if kind in ("call", "result")]
+    if (cm.config.EDITOR and parts and len(parts) == len(item["parts"])
+            and not item["images"] and editor.show(cm.config.EDITOR, parts)):
+        return
     cm.MAX_LINES = 50_000
     pictures = [png(i) for i in item["images"]]
 

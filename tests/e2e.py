@@ -316,6 +316,8 @@ def replay(name, engine, keep):
     (folder / "bin").mkdir()
     for program, text in (("rex", FAKE_REX % {"folder": folder, "rex": REX}), ("claude", FAKE_CLAUDE),
                           ("translate", FAKE_APPLE % (sys.executable, folder)),
+                          ("editor", '#!/bin/sh\nfor f; do echo "$f"; cat "$f"; done > "%s/edited"\n'
+                                     'sleep 1\n' % folder),
                           ("pbcopy", '#!/bin/sh\nexec cat > "%s/clipboard"\n' % folder)):
         (folder / "bin" / program).write_text(text)
         (folder / "bin" / program).chmod(0o755)
@@ -479,7 +481,7 @@ def replay(name, engine, keep):
         for i in range(20):
             agent.say("Filler %d" % i)
         whole = json.loads(config(folder))
-        whole.update(translator="apple", helper=str(folder / "bin/translate"), explain=False)
+        whole.update(editor=str(folder / "bin/editor"), translator="apple", helper=str(folder / "bin/translate"), explain=False)
         far = Session("e2e whole %s %s" % (name, engine), folder,
                       [*start, "sidebar", "test", "messages", "--config", json.dumps(whole)])
         try:
@@ -500,6 +502,25 @@ def replay(name, engine, keep):
             agent.user("A new one of mine")
             check("translates a new message of yours", until(
                 lambda: "EN A new one of mine" in far.screen(far.first)), far.screen(far.first))
+            far.send(far.first, "g")
+            check("translates what comes into view", until(
+                lambda: "EN Please find the green lamp" in far.screen(far.first)), far.screen(far.first))
+            far.send(far.first, "G")
+            agent.run("echo edit-me", "edited-output")
+            far.click(far.first, "Tools")
+            until(lambda: "edited-output" in far.screen(far.first))
+            check("does not translate tools", "EN echo" not in far.screen(far.first)
+                  and "edit-me" not in log(), log())
+            far.click(far.first, "edited-output", times=2)
+            edited = lambda: (folder / "edited").read_text() if (folder / "edited").exists() else ""
+            check("opens a tool call in the editor", until(
+                lambda: "command.sh\necho edit-me" in edited()
+                and "output.txt\nedited-output" in edited()), edited())
+            check("deletes its files", until(
+                lambda: not Path(edited().split("\n")[0]).exists(), 6), edited())
+            until(lambda: not far.pane("agent popup"), 4)
+            far.click(far.first, "Tools")
+            until(lambda: "edited-output" not in far.screen(far.first))
             far.click(far.first, "English")
             until(lambda: "✓ English" in far.screen(far.first))
             far.click(far.first, "Original")

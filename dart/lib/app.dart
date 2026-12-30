@@ -49,6 +49,17 @@ class Language {
   String say(String text) => labels[code]?[text] ?? text;
 }
 
+/// The lines of one of the [items] that the sidebar shows, with the empty
+/// line that separates it from the next one. Calls in a row stay together.
+List<String> _lines(Reader reader, Renderer renderer, List<Item> items, int i,
+    Item now, int columns, {bool waiting = false}) {
+  if (reader.onlyTools || now.kind != Kind.call) {
+    return [...renderer.render(now, columns, waiting: waiting), ''];
+  }
+  final last = i + 1 == items.length || items[i + 1].kind != Kind.call;
+  return [renderer.brief(now, columns, failed: reader.failed(now)), if (last) ''];
+}
+
 /// How many of the last messages are translated.
 const _translated = 20;
 
@@ -119,13 +130,14 @@ Future<void> runSidebar(String block, Config config,
     }
     final old = cache, rows = <Row>[], first = <Item, int>{};
     cache = {};
-    for (final item in items) {
+    for (final (i, item) in items.indexed) {
       final now = shown(item), waiting = waits(item);
-      final key = (item, '${now.text}${now.answer}$waiting');
+      final last = i + 1 == items.length || items[i + 1].kind != Kind.call;
+      final key = (item, '${now.text}${now.answer}$waiting$last${reader.failed(item)}');
       first[item] = rows.length;
       rows.addAll(cache[key] = old[key] ??
           [
-            for (final line in renderer.render(now, columns, waiting: waiting).followedBy(['']))
+            for (final line in _lines(reader, renderer, items, i, now, columns, waiting: waiting))
               for (final row in fold(line, wide)) (row, item)
           ]);
     }
@@ -374,10 +386,8 @@ void printTranscript(File file, Config config, {required bool tools, required bo
     ..open(file);
   final language = Language(config);
   final renderer = Renderer(say: language.say);
-  for (final item in reader.shown) {
-    for (final line in renderer.render(item, 80)) {
-      stdout.writeln(line);
-    }
-    stdout.writeln();
+  final items = reader.shown;
+  for (final (i, item) in items.indexed) {
+    _lines(reader, renderer, items, i, item, 80).forEach(stdout.writeln);
   }
 }

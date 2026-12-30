@@ -236,6 +236,31 @@ class Renderer {
     ].map((line) => margin + line).join('\n');
   }
 
+  /// A call on one line: when, its name, what it is for, and if it failed.
+  String brief(Item item, int columns, {required bool? failed}) {
+    final args = item.args is Map ? item.args as Map : {'input': item.args};
+    final about = [args['description'], args['file_path'], args['command'], ...args.values]
+        .whereType<String>()
+        .where((text) => text.trim().isNotEmpty)
+        .firstOrNull;
+    final color = failed == null ? yellow : failed ? red : green;
+    final end = failed ?? false ? '  $red✗ ${say('failed')}$reset' : '';
+    final start = '${icons.isEmpty ? '' : '   '}${_stamp(item.when).trimRight()}'
+        '  $color●$reset $bold${item.name}$reset  ';
+    final room = columns - width(start) - width(end);
+    var title = oneLine(withoutControls(about ?? '', ' '));
+    if (width(title) > room) {
+      final out = StringBuffer();
+      var used = 1;
+      for (final rune in title.runes) {
+        if ((used += runeWidth(rune)) > room) break;
+        out.writeCharCode(rune);
+      }
+      title = '$out…';
+    }
+    return '$start$dim$title$reset$end';
+  }
+
   String _call(Item item) {
     final given = item.args;
     final args = given is Map ? {...given} : <Object?, Object?>{'input': given};

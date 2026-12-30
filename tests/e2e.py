@@ -388,7 +388,8 @@ def replay(name, engine, keep):
         button = lambda word: re.findall(r"<[^>]*>", s.screen(pane, "html").split(word)[-2])[-1]
         off = button("Tools")
         s.click(pane, "Tools")
-        check("button shows the tools", shows("noise-command", "noise-output"), see())
+        check("button shows the tools", shows("Bash  echo noise-command")
+              and "noise-output" not in see(), see())
         check("the button has another color while it is on", button("Tools") != off, off)
         s.click(pane, "Tools")
         check("button hides the tools", until(lambda: "noise" not in see()), see())
@@ -507,11 +508,14 @@ def replay(name, engine, keep):
                 lambda: "EN Please find the green lamp" in far.screen(far.first)), far.screen(far.first))
             far.send(far.first, "G")
             agent.run("echo edit-me", "edited-output")
+            agent.run("echo next-one", "more-output")
             far.click(far.first, "Tools")
-            until(lambda: "edited-output" in far.screen(far.first))
+            until(lambda: "next-one" in far.screen(far.first))
+            check("calls in a row stay together", re.search(
+                r"edit-me[^\n]*\n[^\n]*next-one", far.screen(far.first)), far.screen(far.first))
             check("does not translate tools", "EN echo" not in far.screen(far.first)
                   and "edit-me" not in log(), log())
-            far.click(far.first, "edited-output", times=2)
+            far.click(far.first, "edit-me", times=2)
             edited = lambda: (folder / "edited").read_text() if (folder / "edited").exists() else ""
             check("opens a tool call in the editor", until(
                 lambda: "command.sh\necho edit-me" in edited()
@@ -520,7 +524,7 @@ def replay(name, engine, keep):
                 lambda: not Path(edited().split("\n")[0]).exists(), 6), edited())
             until(lambda: not far.pane("agent popup"), 4)
             far.click(far.first, "Tools")
-            until(lambda: "edited-output" not in far.screen(far.first))
+            until(lambda: "next-one" not in far.screen(far.first))
             far.click(far.first, "English")
             until(lambda: "✓ English" in far.screen(far.first))
             far.click(far.first, "Original")

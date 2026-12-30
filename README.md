@@ -12,7 +12,7 @@ A long agent session is mostly commands and output. The few lines meant for you,
 
 - **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
 - **Your queued messages.** With Claude Code, a message that it has not read yet shows as queued.
-- **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
+- **Tool calls when you want them.** One button shows them in place, one line each, with a red mark on those that failed. A double click opens the input and output in full, in the sidebar's own window or in your editor, such as Nvim.
 - **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
 - **Double-click anything to open it large**: messages, tool calls and images.
 - **Translate button.** It shows the last 20 messages in one language, both yours and those of the agent. The models of Apple do it on your Mac.
@@ -90,7 +90,7 @@ It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0
 | Key | What it does |
 | --- | --- |
 | <kbd>⇧⌘B</kbd> | Show or hide the messages |
-| <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls |
+| <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls, in full |
 | Double-click, or <kbd>⌥</kbd> click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
 | Drag | Select text. It is copied when you let go, and the bottom row says how much |
 | Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |

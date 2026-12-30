@@ -215,6 +215,39 @@ def numbered(text, language):
     return out + body("\n".join(text.split("\n")[count:]))
 
 
+def brief(data, columns, icons, failed):
+    """A call on one line: when, its name, what it is for, and if it failed."""
+    name, args, when = (*data, None)[:3]
+    args = args if isinstance(args, dict) else {"input": args}
+    title = next((text for text in (args.get("description"), args.get("file_path"),
+                                    args.get("command"), *args.values())
+                  if isinstance(text, str) and text.strip()), "")
+    title = " ".join(CONTROL.sub(" ", title).split())
+    color = YELLOW if failed is None else RED if failed else GREEN
+    end = "  " + RED + "✗ " + say("failed") + RESET if failed else ""
+    start = "%s%s  %s●%s %s%s%s  " % ("   " if icons else "", stamp(when).rstrip(), color, RESET,
+                                     BOLD, name, RESET)
+    room = columns - width(start) - width(end)
+    if width(title) > room:
+        out, used = "", 1
+        for c in title:
+            used += width(c)
+            if used > room:
+                break
+            out += c
+        title = out + "…"
+    return start + DIM + title + RESET + end
+
+
+def render_shown(reader, items, i, item, columns, icons=(), waiting=False):
+    """One of the items that the sidebar shows, as item, with the empty line
+    that separates it from the next one. Calls in a row stay together."""
+    if reader.only_tools or item[0] != "call":
+        return render(*item, columns, icons, waiting)
+    last = i + 1 == len(items) or items[i + 1][0] != "call"
+    return brief(item[1], columns, icons, reader.failed(item)) + ("\n\n" if last else "\n")
+
+
 def render_tool(kind, data, icons=()):
     if kind == "result":
         label, text, failed, name, args, images = (*data, ())[:6]
@@ -551,7 +584,10 @@ class Reader:
 
     @property
     def shown(self):
-        """The items to show, in order."""
+        """The items to show, in order. Between messages, a call stands for
+        its output too."""
+        # Whether each call failed, by the input that it shares with its output.
+        self.ended = {id(i[1][4]): i[1][2] for _, i in self.work if i[0] == "result"}
         if self.only_tools:
             rows = self.work
         elif self.with_tools:
@@ -559,7 +595,12 @@ class Reader:
         else:
             rows = self.talk
         waiting = [] if self.only_tools else [i for i in self.queue if i[0] == "queued"]
-        return [item for _, item in rows] + waiting
+        return [item for _, item in rows
+                if self.only_tools or item[0] != "result"] + waiting
+
+    def failed(self, call):
+        """Whether a call failed. None while it runs."""
+        return self.ended.get(id(call[1][1]))
 
     def on_queue(self, record):
         """Follow the queue of Claude Code. True if it changed."""
@@ -897,7 +938,9 @@ def show(path, view):
     reader.with_tools = view == "all"
     reader.open(path)
     reader.read_new()
-    sys.stdout.write("".join(render(k, t, 80) for k, t in reader.shown))
+    items = reader.shown
+    sys.stdout.write("".join(render_shown(reader, items, i, item, 80)
+                             for i, item in enumerate(items)))
 
 
 def run(block, tools):
@@ -922,12 +965,15 @@ def run(block, tools):
         wide = shutil.get_terminal_size().columns
         items = reader.shown or [("note", say("Nothing to show for this pane yet."))]
         old, cache, done = cache, {}, {}
-        for item in items:
+        for i, item in enumerate(items):
             shown = translated(item)
             waiting = translation.on and words(item) in translation.busy
-            key = id(item), shown is not item, waiting, str(item[1]) if item[0] == "approval" else ""
+            tool = item[0] == "call" and not reader.only_tools and (
+                reader.failed(item), i + 1 == len(items) or items[i + 1][0] != "call")
+            key = id(item), shown is not item, waiting, tool, str(item[1]) if item[0] == "approval" else ""
             done[id(item)] = cache[key] = old.get(key) or [
-                (row, item) for line in render(*shown, columns(), icons, waiting)[:-1].split("\n")
+                (row, item) for line in render_shown(
+                    reader, items, i, shown, columns(), icons, waiting)[:-1].split("\n")
                 for row in fold(line, wide)]
         # Keep the first message in view that is still there in its place.
         # It can be gone, when it was a tool call or an old message.

@@ -37,6 +37,7 @@ LABELS = {"es": {
     " show/hide · customize": " mostrar/ocultar · personalizar",
     "✓ Approved": "✓ Aprobado",
     "queued": "en cola",
+    "failed": "falló",
     "translating…": "traduciendo…",
     "✗ Denied": "✗ Rechazado",
     "Translating…": "Traduciendo…",

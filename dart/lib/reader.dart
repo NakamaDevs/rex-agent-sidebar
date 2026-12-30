@@ -71,15 +71,27 @@ class Reader {
   final _left = <Object?, DateTime>{};
   Explanation? _explanation;
 
-  /// The items to show, in the order of the transcript.
+  /// The output of each call, by the input that they share.
+  var _outputs = Map<Object?, Item>.identity();
+
+  /// Whether a call failed. Null while it runs.
+  bool? failed(Item call) => _outputs[call.args]?.failed;
+
+  /// The items to show, in the order of the transcript. Between messages, a
+  /// call stands for its output too.
   List<Item> get shown {
     final rows = onlyTools
         ? _tools
         : withTools
             ? ([..._messages, ..._tools]..sort((a, b) => a.$1.compareTo(b.$1)))
             : _messages;
+    _outputs = Map.identity();
+    for (final (_, item) in _tools) {
+      if (item.kind == Kind.result) _outputs[item.args] = item;
+    }
     return [
-      for (final (_, item) in rows) item,
+      for (final (_, item) in rows)
+        if (onlyTools || item.kind != Kind.result) item,
       if (!onlyTools)
         for (final item in _queue)
           if (item.kind == Kind.queued) item

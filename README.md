@@ -1,0 +1,142 @@
+# rex-agent-sidebar
+
+**Read what Claude Code tells you, without the wall of tool calls.** A sidebar for the [Rex](https://www.superlogical.com/rex) terminal that shows only the conversation, next to the pane where Claude keeps working.
+
+![Claude Code on the left, and on the right the sidebar with only its messages and an explanation of a permission request](docs/messages.png)
+
+A long Claude Code session is mostly commands and output. The few lines meant for you, such as a question or a result, scroll away between them. This plugin puts those lines in their own pane:
+
+- **Only the messages**, with times, icons and alternating backgrounds. Questions for you are yellow.
+- **Tool calls when you want them.** One button shows them in place, with full input and output and syntax colors.
+- **Permission requests stand out.** Each one shows whether it was approved or denied, and when. As an option, Claude explains it in plain words.
+- **Click anything to open it large**: messages, tool calls and images.
+- **Translate button**, as an option. Apple's translator does it on your Mac.
+
+It only reads. It never types into Claude's pane or answers a request for you.
+
+## Install
+
+You need Rex on a Mac with Apple silicon. There is nothing else to install.
+
+```sh
+curl -fsSL https://github.com/NakamaDevs/rex-agent-sidebar/releases/latest/download/rex-agent-sidebar-macos-arm64.tar.gz | tar xz -C ~/.config/rex
+```
+
+Add one line to `~/.config/rex/init.lua` (create the file if you don't have it):
+
+```lua
+require("rex-agent-sidebar").setup{}
+```
+
+Then load it:
+
+```sh
+rex config reload
+```
+
+Focus a pane that runs Claude Code and press <kbd>⇧⌘B</kbd>.
+
+> **"No Claude Code session found"?** Rex learns which session a pane has from its own Claude Code hook. Run **Install Rex for Agents** from Rex's command palette, and start Claude again.
+
+## Use
+
+| Key | What it does |
+| --- | --- |
+| <kbd>⇧⌘B</kbd> | Show or hide the messages |
+| <kbd>⇧⌘E</kbd> | Show or hide a sidebar with only the tool calls |
+| Click | Open a message, tool call or image large. <kbd>Esc</kbd> closes it |
+| Wheel, <kbd>j</kbd> <kbd>k</kbd>, <kbd>G</kbd> | Scroll, and go to the end |
+| <kbd>q</kbd> | Close the sidebar |
+
+The bottom row has the buttons. Click the shortcut there to see all the keys and your current settings.
+
+| Tool calls in place | Approved, and what came after | Translated on your Mac |
+| --- | --- | --- |
+| ![The sidebar with tool calls between the messages](docs/tools.png) | ![A request marked as approved, with the time](docs/approved.png) | ![The same conversation in Spanish](docs/spanish.png) |
+
+## Options
+
+These are the defaults. Give only the ones you want to change.
+
+```lua
+require("rex-agent-sidebar").setup{
+  keys = {
+    messages = "cmd+shift+b",
+    tools = "cmd+shift+e",
+    engine = false,       -- a key to change between Dart and Python
+  },
+  width = 0.45,           -- share of the pane that the sidebar takes
+  explain = false,        -- explain each permission request, with Claude
+  language = "",          -- a translate button: "es", "pt", "fr", "de", "it", "ja", "ko" or "zh"
+  translator = "apple",   -- "apple" (on this Mac) or "claude"
+  model = "haiku",        -- the Claude model for explain and translator
+  icons = "",             -- a folder with your own agent.png, you.png and tool.png
+  engine = "dart",        -- "dart", "python" or "dart-source"
+}
+```
+
+An explanation can be wrong. Read the command before you approve something that matters.
+
+Apple's translator needs macOS 26 or later, and the language in **System Settings > General > Language & Region > Translation Languages**. It is private and free, but it can get technical words wrong. Claude translates its own explanations of permission requests, and `translator = "claude"` uses it for everything. The interface itself is in English and Spanish.
+
+### Two engines
+
+The sidebar exists twice, with the same features, so you can use or change the one you like:
+
+- **`dart`** is a compiled program. It is the default and needs nothing else.
+- **`dart-source`** runs the same code with your own Dart SDK. Run `dart pub get` in `dart/` first.
+- **`python`** needs Python 3.9 or later. It colors code if [Pygments](https://pygments.org) is installed.
+
+The action **Switch Agent Sidebar Engine** changes between Dart and Python, and remembers it.
+
+## Tested with
+
+| | Version |
+| --- | --- |
+| Rex server and CLI | 1.1.0-snapshot.3930 |
+| Rex app | 1.0.3-snapshot.2535 |
+| Claude Code | 2.1.358 |
+| macOS | 27.2.1, Apple silicon |
+| Python engine | 3.14.7 |
+| Dart SDK, to build | 3.11.5 |
+
+Not tested: Intel Macs, Linux, and Claude Code on a remote Rex host. The colors are made for a dark theme.
+
+Rex and the format of Claude Code's transcripts still change often. If an update breaks something, please [open an issue](https://github.com/NakamaDevs/rex-agent-sidebar/issues) with your versions.
+
+## Privacy
+
+- It reads Claude Code's transcript of the pane, in `~/.claude/projects`. It changes nothing there.
+- **By default nothing leaves your Mac.** There is no telemetry.
+- While Claude waits for a permission, it can read the prompt on that pane's screen, to show what the request is.
+- `explain = true` sends each action that needs your permission to Claude, through your own `claude` program and account. It counts toward your usage.
+- `translator = "claude"` sends the messages you translate in the same way. `"apple"` does not.
+- It writes two small files in `~/.local/share/rex-agent-sidebar`: the state of the translate button and the chosen engine. An item you open large goes through a private temporary file, which is deleted at once.
+
+## Uninstall
+
+Remove the `require("rex-agent-sidebar")` line from `init.lua`, then:
+
+```sh
+rm -r ~/.config/rex/rex-agent-sidebar ~/.local/share/rex-agent-sidebar
+rex config reload
+```
+
+## Other agents
+
+Only Claude Code works today. Codex is next. Everything that knows Claude's format is in [`dart/lib/claude.dart`](dart/lib/claude.dart), so another agent is mostly another file like it. Rex also has to know the agent's session, and it does not report that for Codex yet.
+
+## Build it yourself
+
+```sh
+git clone https://github.com/NakamaDevs/rex-agent-sidebar ~/.config/rex/rex-agent-sidebar
+~/.config/rex/rex-agent-sidebar/scripts/build.sh
+```
+
+This needs the Dart SDK, and Xcode for the translator. Run the tests with `dart test` in `dart/`.
+
+## License
+
+[MIT](LICENSE), by Nakama Devs. The screenshots are drawn from the real output of a demo session.
+
+This is an unofficial project. It is not made or endorsed by Anthropic or Superlogical. Claude is a trademark of Anthropic.

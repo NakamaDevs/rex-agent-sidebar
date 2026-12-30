@@ -1,0 +1,228 @@
+/// A small full-screen pager for the sidebar and the pop-up.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'item.dart';
+import 'text.dart';
+
+sealed class Event {}
+
+class Quit extends Event {
+  Quit({required this.escape});
+
+  /// Whether the key was Esc, not q.
+  final bool escape;
+}
+
+class Click extends Event {
+  Click(this.item);
+  final Item item;
+}
+
+class Press extends Event {
+  Press(this.button);
+  final String button;
+}
+
+typedef Row = (String text, Item? item);
+
+/// Rows with scrolling. It stays at the end while the user has not scrolled
+/// up. With [mouse] it reports clicks. Without it the terminal keeps its own
+/// text selection, and the wheel still scrolls.
+class Pager {
+  Pager({required this.mouse});
+
+  final bool mouse;
+  List<Row> rows = [];
+  int top = 0;
+  bool follow = true;
+  String note = '';
+
+  /// Shown at the left of the bottom row when there is no note. A click on it
+  /// is a [Press] of "help".
+  String hint = '';
+
+  /// Name and text of the buttons at the right of the bottom row.
+  List<(String, String)> buttons = [];
+
+  final _events = StreamController<Event>();
+  final _resized = StreamController<void>();
+  final _done = <StreamSubscription<void>>[];
+  String _buffer = '';
+  int? _pressed;
+  Timer? _escape;
+
+  Stream<Event> get events => _events.stream;
+  Stream<void> get resized => _resized.stream;
+
+  int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
+  int get lines => stdout.hasTerminal ? stdout.terminalLines : 24;
+  int get height => max(1, lines - (note.isEmpty && buttons.isEmpty ? 0 : 1));
+
+  void open() {
+    stdin
+      ..echoMode = false
+      ..lineMode = false;
+    _done
+      ..add(stdin.listen((bytes) => feed(latin1.decode(bytes)),
+          onDone: () => _events.add(Quit(escape: false))))
+      ..add(ProcessSignal.sigwinch.watch().listen((_) => _resized.add(null)));
+    for (final signal in [ProcessSignal.sighup, ProcessSignal.sigterm, ProcessSignal.sigint]) {
+      _done.add(signal
+          .watch()
+          .listen((_) => _events.add(Quit(escape: false))));
+    }
+    stdout.write('\x1B[?1049h\x1B[?25l\x1B[?7l'
+        '${mouse ? '\x1B[?1000h\x1B[?1006h' : '\x1B[?1007h'}');
+  }
+
+  Future<void> close() async {
+    try {
+      stdout.write('\x1B[?1000l\x1B[?1006l\x1B[?1007l\x1B[?7h\x1B[?25h\x1B[?1049l');
+      await stdout.flush();
+      stdin
+        ..lineMode = true
+        ..echoMode = true;
+    } catch (_) {
+      // The pane is already closed.
+    }
+    for (final s in _done) {
+      unawaited(s.cancel());
+    }
+  }
+
+  int _clamp() {
+    final end = max(0, rows.length - height);
+    if (follow) top = end;
+    top = top.clamp(0, end);
+    return end;
+  }
+
+  void draw() {
+    final end = _clamp(), out = StringBuffer('\x1B[?2026h');
+    for (var y = 0; y < height; y++) {
+      final i = top + y;
+      out.write('\x1B[${y + 1};1H$reset\x1B[K');
+      if (i < rows.length) out.write(rows[i].$1);
+    }
+    if (note.isNotEmpty || buttons.isNotEmpty) {
+      final places = _places();
+      var text = note.isEmpty
+          ? hint
+          : follow || end == 0
+              ? note
+              : '$note  (End: ↓)';
+      final room = max(0, (places.isEmpty ? columns : places.first.$1) - 2);
+      if (width(text) > room) text = room == 0 ? '' : fold(text, room).first;
+      out.write('\x1B[${height + 1};1H$reset\x1B[K${note.isEmpty ? dim : '\x1B[1;33m'}$text$reset');
+      for (final (i, (first, _, _)) in places.indexed) {
+        out.write('\x1B[${height + 1};${first}H\x1B[7m${buttons[i].$2}$reset');
+      }
+    }
+    stdout.write(out..write('\x1B[?2026l'));
+  }
+
+  /// First column, last column and name of each button.
+  List<(int, int, String)> _places() {
+    var x = columns - buttons.fold<int>(0, (n, b) => n + width(b.$2) + 1);
+    return [
+      for (final (name, text) in buttons)
+        (max(1, x), (x += width(text) + 1) - 2, name)
+    ];
+  }
+
+  void scroll(int by) {
+    follow = false;
+    top += by;
+    follow = top >= _clamp();
+  }
+
+  static const _keys = {
+    '\x1B[A': 'up', '\x1BOA': 'up', 'k': 'up', '\x1B[B': 'down', //
+    '\x1BOB': 'down', 'j': 'down', '\x1B[5~': 'pgup', 'b': 'pgup', //
+    '\x1B[6~': 'pgdn', ' ': 'pgdn', '\x1B[H': 'home', '\x1BOH': 'home', //
+    'g': 'home', '\x1B[F': 'end', '\x1BOF': 'end', 'G': 'end', 'q': 'quit', //
+  };
+  static final _mouse = RegExp('^\x1B\\[<(\\d+);(\\d+);(\\d+)([Mm])');
+  static final _other = RegExp('^(?:\x1B\\[[0-9;<?]*[@-~]|\x1BO.|\x1B[^\\[O])');
+
+  /// Handles input from the terminal.
+  void feed(String input) {
+    _escape?.cancel();
+    _buffer += input;
+    var moved = false;
+    while (_buffer.isNotEmpty) {
+      if (_mouse.firstMatch(_buffer) case final m?) {
+        _buffer = _buffer.substring(m.end);
+        moved |= _onMouse(int.parse(m[1]!), int.parse(m[2]!),
+            int.parse(m[3]!) - 1, m[4] == 'M');
+        continue;
+      }
+      final key =
+          _keys.keys.where((k) => _buffer.startsWith(k)).firstOrNull;
+      if (key != null) {
+        _buffer = _buffer.substring(key.length);
+        final page = max(1, height - 2);
+        switch (_keys[key]) {
+          case 'quit':
+            _events.add(Quit(escape: false));
+            continue;
+          case 'up': scroll(-1);
+          case 'down': scroll(1);
+          case 'pgup': scroll(-page);
+          case 'pgdn': scroll(page);
+          case 'home': scroll(-rows.length);
+          case 'end': scroll(rows.length);
+        }
+        moved = true;
+      } else if (_buffer.startsWith('\x1B')) {
+        final m = _other.firstMatch(_buffer);
+        if (m == null) {
+          if (_buffer.length > 32) _buffer = '';
+          break; // not complete yet
+        }
+        _buffer = _buffer.substring(m.end);
+      } else {
+        _buffer = _buffer.substring(1);
+      }
+    }
+    // A lone Esc is a key. Esc with more behind it starts a sequence.
+    if (_buffer == '\x1B') {
+      _escape = Timer(const Duration(milliseconds: 150), () {
+        _buffer = '';
+        _events.add(Quit(escape: true));
+      });
+    }
+    if (moved) draw();
+  }
+
+  /// Returns whether the view moved.
+  bool _onMouse(int button, int x, int y, bool down) {
+    if (button == 64 || button == 65) {
+      scroll(button == 64 ? -3 : 3);
+      return true;
+    }
+    if (button != 0) return false;
+    if (down) {
+      _pressed = y;
+      return false;
+    }
+    if (_pressed == y) {
+      if (y < height) {
+        final i = top + y, item = i < rows.length ? rows[i].$2 : null;
+        if (item != null) _events.add(Click(item));
+      } else {
+        if (note.isEmpty && x <= width(hint)) _events.add(Press('help'));
+        for (final (first, last, name) in _places()) {
+          if (x >= first && x <= last) _events.add(Press(name));
+        }
+      }
+    }
+    _pressed = null;
+    return false;
+  }
+}

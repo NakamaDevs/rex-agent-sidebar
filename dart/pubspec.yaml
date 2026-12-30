@@ -1,0 +1,11 @@
+name: agent_sidebar
+description: The sidebar program of the rex-agent-sidebar plugin.
+publish_to: none
+version: 0.1.0
+environment: {sdk: ^3.5.0}
+dependencies:
+  highlight: ^0.7.0
+  image: ^4.2.0
+dev_dependencies:
+  lints: any
+  test: any

@@ -158,6 +158,9 @@ class Composer {
 
   static const _back = '\x1B[48;5;236m', _most = 6;
 
+  /// An empty row in the color of the composer.
+  static const space = '$_back\x1B[K$reset';
+
   /// The rows to draw. Of a long text, the ones around the cursor.
   List<String> rows(int columns) {
     const start = '$_back\x1B[1;38;5;79m❯ \x1B[22;39m';

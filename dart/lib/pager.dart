@@ -125,10 +125,17 @@ class Pager {
 
   bool get _hasActions => remark.isNotEmpty || actions.isNotEmpty;
 
+  /// Whether there is room for an empty row above and below the composer.
+  bool get _roomy => lines >= 16;
+
   /// The rows between the text and the bottom row.
   List<String> get _foot => [
         if (_hasActions) _actionRow(),
-        ...?composer?.rows(columns),
+        if (composer case final composer?) ...[
+          if (_roomy) Composer.space,
+          ...composer.rows(columns),
+          if (_roomy) Composer.space,
+        ],
       ];
 
   /// First column, last column and button of each action.

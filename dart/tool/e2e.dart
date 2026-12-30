@@ -685,7 +685,7 @@ Future<Checks> replay(String name, {required bool keep}) async {
     await s.click(pane, 'Español');
     check(
         'translates',
-        await shows('ES Bash: make first-test', 'En resumen:', 'Cuidado:') &&
+        await shows('ES Bash: make second-test', 'En resumen:', 'Cuidado:') &&
             await shows('✗ Rechazado', ' Español '),
         await see());
     check('the list is closed', !(await see()).contains('Français'));

@@ -39,10 +39,15 @@ def files(parts):
     return out
 
 
-# Leaves the files out of the list that some set-ups show as tabs, and gives the
-# call only the lines that it needs, so that the output has the rest.
-LAYOUT = ('windo setlocal nobuflisted | if winnr("$") > 1 | 1wincmd w | '
-          'execute "resize" min([line("$"), &lines / 3]) | wincmd b | endif')
+# Wraps long lines, and leaves the files out of the list that some set-ups show
+# as tabs. The call gets only the rows that it needs, up to a third, so that the
+# output has the rest. A few columns less make up for the words that move to the
+# next row.
+LAYOUT = ('windo setlocal nobuflisted wrap linebreak | if winnr("$") > 1 | '
+          '1wincmd w | let g:sidebar_w = max([winwidth(0) - getwininfo(win_getid())[0].textoff - 8, 1]) | '
+          'execute "resize" min([eval(join(map(getline(1, "$"), '
+          '"max([1, (strdisplaywidth(v:val) + g:sidebar_w - 1) / g:sidebar_w])"), "+")), '
+          '&lines / 3]) | wincmd b | endif')
 
 # Closes after q three times in a row. One q does nothing: it would start to
 # record a macro.

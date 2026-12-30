@@ -177,6 +177,18 @@ def markdown(text, columns):
     return out
 
 
+KEY = r"<kbd>([^<`\n]*)</kbd>"
+KEYS = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|(?:%s *)*%s" % (KEY, KEY), re.S)
+
+
+def with_keys(markdown):
+    """Markdown with the HTML of keys, such as <kbd>q</kbd>, as `code`. So it
+    looks like a key, and a translator leaves it as it is. Keys in a row make
+    one. Code itself does not change."""
+    return KEYS.sub(lambda m: m[0] if m[0][0] == "`" else "`%s`" % " ".join(
+        key.strip() for key in re.findall(KEY, m[0])), markdown)
+
+
 def clean(text):
     return CONTROL.sub("", ANSI.sub("", str(text)).replace("\t", "    ")).rstrip()
 
@@ -468,7 +480,7 @@ def messages(record):
             # records with text. It shows them like any other message.
             text = b.get(b.get("type")) if b.get("type") in ("text", "thinking") else None
             if text and text.strip():
-                yield "claude", (text, record.get("timestamp"))
+                yield "claude", (with_keys(text), record.get("timestamp"))
             elif b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
                 if text := questions(b.get("input")):
                     yield "claude", (text, record.get("timestamp"))

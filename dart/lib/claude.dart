@@ -114,7 +114,7 @@ class Claude {
         final type = b['type'];
         final text = type == 'text' || type == 'thinking' ? b[type] : null;
         if (text is String && text.trim().isNotEmpty) {
-          yield Item(Kind.agent, text, when: when);
+          yield Item(Kind.agent, withKeys(text), when: when);
         } else if (type == 'tool_use' && b['name'] == 'AskUserQuestion') {
           final questions = _questions(b['input']);
           if (questions.isNotEmpty) yield Item(Kind.agent, questions, when: when);

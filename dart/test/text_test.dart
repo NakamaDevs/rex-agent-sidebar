@@ -20,6 +20,14 @@ void main() {
     expect(lines, everyElement(contains(question)));
   });
 
+  test('keys look like code, but code stays as it is', () {
+    expect(withKeys('Press <kbd>q</kbd><kbd>q</kbd> <kbd>q</kbd> or <kbd>Esc</kbd>.'),
+        'Press `q q q` or `Esc`.');
+    for (final code in ['Write `<kbd>q</kbd>`.', '```html\n<kbd>q</kbd>\n```', 'a < b']) {
+      expect(withKeys(code), code);
+    }
+  });
+
   test('wrap fits and loses no words', () {
     final text = List.generate(60, (i) => 'word$i').join(' ');
     final lines = wrap(text, '  ', '  ', 30);

@@ -97,6 +97,20 @@ String clean(String text) => text
 String withoutControls(String text, [String by = '']) =>
     text.replaceAll(_control, by);
 
+const _aKey = r'<kbd>([^<`\n]*)</kbd>';
+final _key = RegExp(_aKey);
+final _keys = RegExp(r'```.*?(?:```|$)|`[^`\n]*`|(?:' '$_aKey' r' *)*' '$_aKey',
+    dotAll: true);
+
+/// Markdown with the HTML of keys, such as <kbd>q</kbd>, as `code`. So it
+/// looks like a key, and a translator leaves it as it is. Keys in a row make
+/// one. Code itself does not change.
+String withKeys(String markdown) => markdown.replaceAllMapped(
+    _keys,
+    (m) => m[0]!.startsWith('`')
+        ? m[0]!
+        : '`${_key.allMatches(m[0]!).map((k) => k[1]!.trim()).join(' ')}`');
+
 /// [text] on one line, with single spaces.
 String oneLine(String text) =>
     text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');

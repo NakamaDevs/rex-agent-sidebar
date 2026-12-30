@@ -356,8 +356,9 @@ def replay(name, engine, keep):
         check("hides the tools", "noise" not in see(), see())
         check("shows the shortcut", "KEY show/hide" in see(), see())
 
-        agent.say("Found it on the table.")
+        agent.say("Found it on the table. Press <kbd>q</kbd><kbd>q</kbd>, not `<kbd>`.")
         check("adds a new message", shows("on the table"), see())
+        check("shows keys without their HTML", shows("Press q q, not <kbd>."), see())
         agent.queued("Also clean the red cup")
         check("adds a message sent while it works", shows("the red cup"), see())
         if name == "claude":

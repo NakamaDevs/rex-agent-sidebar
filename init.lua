@@ -5,7 +5,7 @@
 -- It puts a sidebar next to the focused agent pane. The agent keeps running
 -- and keeps the keyboard focus. See the README for the options.
 
-local M = { version = "0.6.0" }
+local M = { version = "0.6.1" }
 
 local terminal = "com.superlogical.terminal"
 local prefixes = { messages = "agent messages ", tools = "agent tools " }

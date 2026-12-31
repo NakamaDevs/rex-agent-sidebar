@@ -130,7 +130,7 @@ class Pager {
 
   /// The rows between the text and the bottom row.
   List<String> get _foot => [
-        if (_hasActions) _actionRow(),
+        if (_hasActions) ...[_actionRow(), if (_roomy) ''],
         if (composer case final composer?) ...[
           if (_roomy) Composer.space,
           ...composer.rows(columns),

@@ -52,11 +52,16 @@ echo "PROGRAM $0 $*"
 PROGRAM
 chmod +x "$host/bin/agent-sidebar"
 
-pane "$root" '{ dart = { "echo", "DART" } }'
+# A clone has the source code and no compiled program.
+clone=$work/clone
+mkdir -p "$clone/dart"
+cp "$root/init.lua" "$clone/"
+touch "$clone/dart/pubspec.yaml"
+pane "$clone" '{ dart = { "echo", "DART" } }'
 is "a clone runs its source code" \
-  "DART $root/dart/bin/agent_sidebar.dart sidebar block:1 messages --config {}" "$(run)"
+  "DART $clone/dart/bin/agent_sidebar.dart sidebar block:1 messages --config {}" "$(run)"
 
-pane "$root" '{ dart = { "no-such-dart" } }'
+pane "$clone" '{ dart = { "no-such-dart" } }'
 is "without that dart, uses a compiled program" \
   "PROGRAM $host/bin/agent-sidebar sidebar block:1 messages --config {}" "$(run)"
 

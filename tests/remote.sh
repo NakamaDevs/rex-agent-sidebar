@@ -56,6 +56,10 @@ pane "$root" '{ dart = { "echo", "DART" } }'
 is "a clone runs its source code" \
   "DART $root/dart/bin/agent_sidebar.dart sidebar block:1 messages --config {}" "$(run)"
 
+pane "$root" '{ dart = { "no-such-dart" } }'
+is "without that dart, uses a compiled program" \
+  "PROGRAM $host/bin/agent-sidebar sidebar block:1 messages --config {}" "$(run)"
+
 # The machine of the key has the plugin in a folder that the other one lacks.
 mkdir "$work/client"
 cp "$root/init.lua" "$work/client/"

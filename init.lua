@@ -144,14 +144,16 @@ end
 -- The pane runs on the machine that has the session. With a session of
 -- another machine, the folder of this file is not there. So the pane looks for
 -- the plugin itself: first in this folder, then where a release installs it.
--- A folder with the source code runs it, as a clone does.
+-- A folder with the source code runs it, as a clone does, if the machine has
+-- that dart.
 local launcher = [[
 engine=$1 dart=$2; shift 2
 found=
 for root in "$1" "${XDG_CONFIG_HOME:-$HOME/.config}/rex/rex-agent-sidebar" \
   /opt/homebrew/opt/rex-agent-sidebar/libexec /usr/local/opt/rex-agent-sidebar/libexec \
   /home/linuxbrew/.linuxbrew/opt/rex-agent-sidebar/libexec; do
-  if [ "$engine" != dart ] && [ -f "$root/dart/pubspec.yaml" ]; then found=dart-source; break; fi
+  if [ "$engine" != dart ] && [ -f "$root/dart/pubspec.yaml" ] &&
+    command -v "${dart%% *}" >/dev/null; then found=dart-source; break; fi
   if [ "$engine" != dart-source ] && [ -x "$root/bin/agent-sidebar" ]; then found=dart; break; fi
 done
 shift

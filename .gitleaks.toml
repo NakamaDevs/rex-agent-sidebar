@@ -11,7 +11,7 @@ regex = '''/(?:Users|home)/([a-z][a-z0-9._-]+)/'''
 secretGroup = 1
   [[rules.allowlists]]
   regexTarget = "match"
-  regexes = ['''/(?:Users|home)/(?:me|you|user|name|someone|demo|test|a|x|runner)/''']
+  regexes = ['''/(?:Users|home)/(?:me|you|user|name|someone|demo|test|a|x|runner|linuxbrew)/''']
 
 [[rules]]
 id = "email"

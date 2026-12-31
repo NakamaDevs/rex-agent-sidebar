@@ -23,7 +23,7 @@ jobs:
         with:
           sdk: 3.11.5
       - name: Install the tools
-        run: brew install --quiet gitleaks shellcheck
+        run: brew install --quiet gitleaks shellcheck lua
       - name: Look for secrets and check the code
         run: scripts/check.sh
       - name: Test
@@ -31,3 +31,4 @@ jobs:
           (cd dart && dart test)
           scripts/build.sh
           tests/setup.sh
+          tests/remote.sh

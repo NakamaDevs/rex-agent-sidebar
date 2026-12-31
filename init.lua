@@ -10,8 +10,6 @@ local M = { version = "0.6.0" }
 local terminal = "com.superlogical.terminal"
 local prefixes = { messages = "agent messages ", tools = "agent tools " }
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("[^/]*$", "")
-local data = (os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share"))
-  .. "/rex-agent-sidebar"
 
 local options = {
   engine = "",           -- "dart" (compiled), "dart-source", or empty to choose by itself
@@ -35,19 +33,6 @@ local function read(path)
   local text = f:read("*a")
   f:close()
   return text
-end
-
--- A clone of the repository runs its source code, so that a change shows as
--- soon as the sidebar opens again. A release has only the compiled program.
-local function engine()
-  if options.engine ~= "" then return options.engine end
-  return read(root .. "dart/pubspec.yaml") and "dart-source" or "dart"
-end
-
-local function append(list, ...)
-  local out = { (table.unpack or unpack)(list) }
-  for _, item in ipairs({ ... }) do out[#out + 1] = item end
-  return out
 end
 
 -- A key as macOS writes it: "cmd+shift+b" is ⇧⌘B.
@@ -156,27 +141,48 @@ local function help()
   }
 end
 
+-- The pane runs on the machine that has the session. With a session of
+-- another machine, the folder of this file is not there. So the pane looks for
+-- the plugin itself: first in this folder, then where a release installs it.
+-- A folder with the source code runs it, as a clone does.
+local launcher = [[
+engine=$1 dart=$2; shift 2
+found=
+for root in "$1" "${XDG_CONFIG_HOME:-$HOME/.config}/rex/rex-agent-sidebar" \
+  /opt/homebrew/opt/rex-agent-sidebar/libexec /usr/local/opt/rex-agent-sidebar/libexec \
+  /home/linuxbrew/.linuxbrew/opt/rex-agent-sidebar/libexec; do
+  if [ "$engine" != dart ] && [ -f "$root/dart/pubspec.yaml" ]; then found=dart-source; break; fi
+  if [ "$engine" != dart-source ] && [ -x "$root/bin/agent-sidebar" ]; then found=dart; break; fi
+done
+shift
+case $found in
+  dart-source) exec $dart "$root/dart/bin/agent_sidebar.dart" "$@" ;;
+  dart) exec "$root/bin/agent-sidebar" "$@" ;;
+esac
+echo "rex-agent-sidebar is not installed on $(hostname)."
+echo
+echo "The sidebar runs on the machine that has the session. Install the plugin"
+echo "there too, in the same version:"
+echo
+echo "  brew install nakamadevs/tap/rex-agent-sidebar"
+echo
+echo "Press Enter to close."
+read -r _
+exit 1
+]]
+
 local function command(kind, target)
-  local start
-  if engine() == "dart-source" then
-    start = append(options.dart, root .. "dart/bin/agent_sidebar.dart")
-  else
-    start = { root .. "bin/agent-sidebar" }
-    if not read(start[1]) then
-      error("rex-agent-sidebar: bin/agent-sidebar is missing. Install a release, or run scripts/build.sh.", 0)
-    end
-  end
-  local own = options.icons:gsub("^~", os.getenv("HOME"))
   local config = rex.json.encode({
     explain = options.explain, write = options.write, language = options.language,
     languages = #options.languages > 0 and options.languages or false,
     editor = options.editor, translator = options.translator, model = options.model,
-    icons = (own ~= "" and own .. ":" or "") .. root .. "icons",
-    helper = root .. "bin/translate", view = root .. "nvim/view.lua", data = data,
+    icons = options.icons,
     key = options.keys and options.keys[kind] and pretty(options.keys[kind]) or "qqq",
     help = help(),
   })
-  return append(start, "sidebar", target, kind, "--config", config)
+  return { "sh", "-c", launcher, "rex-agent-sidebar", options.engine,
+    table.concat(options.dart, " "), root:gsub("/$", ""), "sidebar", target, kind,
+    "--config", config }
 end
 
 -- The kind and the agent pane that a sidebar's label names.

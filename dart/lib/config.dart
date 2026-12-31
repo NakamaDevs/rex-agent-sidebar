@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 class Config {
-  Config(Map<String, dynamic> json)
+  Config(Map<String, dynamic> json, {String? root, String? home})
       : explain = json['explain'] == true,
         language = (json['language'] as String? ?? '').toLowerCase(),
         choices = {
@@ -22,13 +22,20 @@ class Config {
         translator = json['translator'] as String? ??
             (Platform.isMacOS ? 'apple' : 'claude'),
         model = json['model'] as String? ?? 'haiku',
-        helper = json['helper'] as String? ?? '',
-        view = json['view'] as String? ?? '',
+        helper = _or(json['helper'], '${root ?? _root}/bin/translate'),
+        view = _or(json['view'], '${root ?? _root}/nvim/view.lua'),
         editor = json['editor'] as String? ?? '',
         write = json['write'] != false,
         key = json['key'] as String? ?? 'q',
         help = (json['help'] as Map? ?? {}).cast<String, String>(),
-        icons = json['icons'] as String? ?? '',
+        icons = [
+          for (final folder in (json['icons'] as String? ?? '').split(':'))
+            if (folder.startsWith('~'))
+              '${home ?? Config.home}${folder.substring(1)}'
+            else if (folder.isNotEmpty)
+              folder,
+          '${root ?? _root}/icons'
+        ].join(':'),
         data = json['data'] as String? ?? _defaultData(),
         source = jsonEncode(json);
 
@@ -74,6 +81,20 @@ class Config {
   final String source;
 
   static String get home => Platform.environment['HOME'] ?? '.';
+
+  static String _or(Object? given, String own) =>
+      given is String && given.isNotEmpty ? given : own;
+
+  /// The folder of the plugin on this machine, which has bin/, icons/ and
+  /// nvim/. The plugin can run on another machine, so it does not send it.
+  static String get _root {
+    final program = Platform.resolvedExecutable;
+    final compiled = !program.split('/').last.startsWith('dart');
+    // bin/agent-sidebar, or dart/bin/agent_sidebar.dart
+    final bin = File(compiled ? program : Platform.script.toFilePath()).parent;
+    return (compiled ? bin.parent : bin.parent.parent).path;
+  }
+
   static String _defaultData() =>
       '${Platform.environment['XDG_DATA_HOME'] ?? '$home/.local/share'}/rex-agent-sidebar';
 }

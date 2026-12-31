@@ -82,6 +82,12 @@ rex-agent-sidebar verify                        # with Homebrew
 
 It needs [`gh`](https://cli.github.com) for the signature. Releases before 0.3.0 are not signed.
 
+### With a session of another machine
+
+The sidebar runs on the machine that has the session, because the transcript of the agent is there. Install the plugin on that machine too, in the same version. The pane looks for it in the folder that your `init.lua` loads, then in `~/.config/rex/rex-agent-sidebar`, then in Homebrew. If it finds none, the pane says so.
+
+Your keys and settings come from the machine where you press the key. A folder for `icons` must exist on the machine with the session.
+
 ### If it finds no session
 
 > **"No Claude Code or Codex session found"?** For Claude Code, Rex learns which session a pane has from its own Claude Code hook. Run **Install Rex for Agents** from Rex's command palette, and start Claude again. Codex needs no setup.
@@ -151,7 +157,7 @@ Up to version 0.5 there was a Python version too. `engine = "python"` now starts
 | macOS | 27.2.1, Apple silicon |
 | Dart SDK, to build | 3.11.5 |
 
-Not tested: Intel Macs, Linux, and agents on a remote Rex host. The colors are made for a dark theme.
+Not tested: Intel Macs and Linux. The colors are made for a dark theme.
 
 With Codex, a tool call shows once it has finished, because Codex writes it down only then.
 
@@ -215,6 +221,7 @@ A clone runs the source code. After a change, close the sidebar and open it agai
 | `dart run tool/e2e.dart`, in `dart/` | Tests the compiled sidebar in Rex, with a scripted agent. Add `--source` to test the source code |
 | `dart run tool/e2e.dart live`, in `dart/` | The same with real Claude Code and Codex, which uses your accounts |
 | `tests/setup.sh` | Tests the setup command |
+| `tests/remote.sh` | Tests that the pane finds the plugin on the machine where it runs. Needs `lua` |
 | `nvim --clean --headless -i NONE -l tests/view.lua` | Tests the Nvim view |
 
 The tests in Rex open sessions, click in them, and close them at the end.
